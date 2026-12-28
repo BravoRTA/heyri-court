@@ -875,6 +875,33 @@ function extGroupsOf(date){
 }
 /* 카톡 "예약 현황" 글 → {club, days:[{date,note,joint,label,courts:[{court,ranges}]}]}
    날짜 머리글(12/28(월), 1월 3일 …)마다 구역을 나눠서 읽어요. 12월→1월이 되면 해가 넘어가요. */
+function sentenceParse(text,out){
+  const t=today(),ty=+t.slice(0,4),tm=+t.slice(5,7);
+  const flat=text.replace(/\s+/g,' ');
+  const dm=[...flat.matchAll(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?/g)].filter(m=>+m[1]>=1&&+m[1]<=12&&+m[2]>=1&&+m[2]<=31);
+  if(!dm.length)return;
+  const hr=(ap,h)=>{h=+h;if(ap==='오후'&&h<12)h+=12;if(ap==='오전'&&h===12)h=0;return h};
+  const ranges=[];
+  for(const m of flat.matchAll(/(오전|오후)?\s*(\d{1,2})\s*시?\s*(?:부터|~|-|–)\s*(오전|오후)?\s*(\d{1,2})\s*시/g)){
+    const ap1=m[1]||'',ap2=m[3]||ap1;let a=hr(ap1,m[2]),b=hr(ap2,m[4]);
+    if(!ap1&&!m[3]&&a<6)a+=12;if(!ap2&&b<a)b+=12;if(b<=a&&b+12<=22)b+=12;
+    if(a>=6&&b<=22&&b>a)ranges.push([a,b]);
+  }
+  if(/전\s*시간|하루\s*종일|종일/.test(flat)&&!ranges.length)ranges.push([6,22]);
+  const cm=flat.match(/((?:\d\s*번?\s*(?:,|，|·|및|와|과|\s)\s*)*\d)\s*번\s*(?:코트)?/)||flat.match(/코트\s*((?:\d\s*[,，·\s]\s*)*\d)/);
+  if(!ranges.length||!cm)return;
+  const courts=[...new Set(cm[1].match(/\d/g).map(Number))].filter(c=>c>=1&&c<=S.settings.courts);
+  const cl=flat.replace(/안녕하세요[.!?\s]*/,'').match(/([가-힣A-Za-z]{2,10})\s*(?:클럽\s*)?(?:총무|회장|부회장|경기이사|클럽)/)||flat.match(/([가-힣A-Za-z]{2,10})\s*(?:월\s*대|월례|공동)/);
+  out.club=cl?cl[1]:'';
+  let prevM=0,yy=ty;
+  out.days=[];
+  for(const m of dm){
+    const mo=+m[1];if(!prevM){if(mo<tm-6)yy=ty+1}else if(mo<prevM)yy++;prevM=mo;
+    const date=`${yy}-${pad(mo)}-${pad(+m[2])}`;
+    if(out.days.some(d=>d.date===date))continue;
+    out.days.push({date,note:'',joint:/공동/.test(flat),jointLabel:'',courts:courts.map(c=>({court:c,ranges:ranges.slice()}))});
+  }
+}
 function parseStatus(text){
   const out={club:'',days:[]};
   const t=today(),ty=+t.slice(0,4),tm=+t.slice(5,7);
@@ -916,7 +943,12 @@ function parseStatus(text){
     }
   }
   if(!out.club&&pre.length)out.club=pre[0].replace(/\(?\s*공동\s*사용\s*\)?/,'').trim();
-  out.days.forEach(d=>{d.label=d.joint?(d.jointLabel||out.club||'공동 사용'):(out.club||'타 클럽')});
+  /* 문장형 공지: "1월 9일 … 오후 1시부터 5시까지 1,2,3번 코트" */
+  if(!out.days.some(d=>d.courts.length))sentenceParse(text,out);
+  out.days.forEach(d=>{
+    if(!d.type)d.type=d.joint?'joint':(/월\s*대|월례/.test(text)?'monthly':'club');
+    d.label=d.joint?(d.jointLabel||out.club||'공동 사용'):(out.club||BT_NAME[d.type]);
+  });
   return out;
 }
 /* 이미 회원 예약·등록된 칸은 빼고, 새로 넣을 칸만 코트별 연속 구간으로 */
@@ -938,7 +970,7 @@ function openExt(date){
   const C=S.settings.courts;
   openDlg(`<h2>타 클럽·행사 예약 입력</h2>
   <details open><summary><b>단톡방 글 붙여넣기</b> (한 번에 입력)</summary>
-    <p class="muted small">단톡방의 "코트 예약 현황" 글을 며칠치라도 통째로 붙여 넣으세요. 날짜별로 나눠서 읽어요. 우리 회원이 이미 예약한 칸은 빼고, 나머지만 타 클럽 예약으로 넣어요.</p>
+    <p class="muted small">단톡방의 "코트 예약 현황" 글이나 "1월 9일 오후 1시부터 5시까지 2,3번 코트" 같은 공지를 통째로 붙여 넣으세요. 날짜별로 나눠서 읽어요. 우리 회원이 이미 예약한 칸은 빼고, 나머지만 타 클럽 예약으로 넣어요.</p>
     <textarea id="ex_paste" rows="6" placeholder="세컨윈드&#10;12/28(월)&#10;1번 : 전시간&#10;12/29(화)&#10;2번 : 18-22시"></textarea>
     <div class="btns"><button class="btn" data-act="ext-parse">내용 확인</button></div><div id="ex_prev"></div></details>
   <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
@@ -961,12 +993,12 @@ function extPreview(){
   const days=p.days.filter(d=>d.courts.length);
   if(!days.length){$('#ex_prev').innerHTML='<p class="msg err">날짜별 코트 시간을 찾지 못했어요. "12/28(월)" 아래에 "2번 : 18-22시" 모양이어야 해요.</p>';return}
   extDraft.days=days;
-  const anyNew=days.some(d=>newBlockRows(d.date,d.courts,d.joint?'joint':'club',d.label).length);
+  const anyNew=days.some(d=>newBlockRows(d.date,d.courts,d.type,d.label).length);
   $('#ex_prev').innerHTML=`<p style="margin:8px 0 4px"><b>${days.length}일치</b>를 찾았어요. ${anyNew?'날짜마다 확인하고 저장하세요.':'<b>모두 이미 등록돼 있어서 새로 넣을 칸이 없어요.</b>'}</p>`+days.map((d,i)=>{
-    const rows=newBlockRows(d.date,d.courts,d.joint?'joint':'club',d.label);
+    const rows=newBlockRows(d.date,d.courts,d.type,d.label);
     const n=rows.reduce((x,r)=>x+r.hours,0);
     return `<div class="card" style="margin:8px 0" data-i="${i}"><label style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" class="exd_on" ${n?'checked':''} ${n?'':'disabled'}> <b>${fmtDate(d.date)}</b> <span class="muted small">${n?`새로 넣을 칸 ${n}시간`:'새로 넣을 칸 없음'}</span></label>
-      <div class="form"><label>구분</label><select class="exd_type"><option value="club" ${d.joint?'':'selected'}>타 클럽 예약</option><option value="joint" ${d.joint?'selected':''}>공동 사용</option></select>
+      <div class="form"><label>구분</label><select class="exd_type">${['club','monthly','joint','blocked'].map(k=>`<option value="${k}" ${d.type===k?'selected':''}>${BT_NAME[k]}</option>`).join('')}</select>
       <label>이름·행사</label><input type="text" class="exd_label" value="${esc(d.label)}" maxlength="30"></div>
       <div class="list" style="margin-top:6px">${d.courts.map(c=>`<div class="item"><div class="grow">${c.court}번 : ${c.ranges.map(([a,b])=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}시`).join(', ')}</div></div>`).join('')}</div>
       ${d.note?`<p class="muted small">참고 메모: ${esc(d.note)} <span class="muted">(저장되지 않아요)</span></p>`:''}</div>`}).join('')+
