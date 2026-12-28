@@ -334,7 +334,7 @@ let lastEnsure=0;
 async function loadAll(){
   if(Date.now()-lastEnsure>3600000){lastEnsure=Date.now();try{await API.rpc('ensure_assignments',{p_days:70})}catch(e){}}pushSync();
   const [members,res,blocks,asg,swaps,notes,sett,meId,isAdmin,rules,wxr]=await Promise.all([
-    API.rest('GET','/members?select=id,name,sort,is_admin&order=sort,id'),
+    API.rest('GET','/members?select=id,name,sort,is_admin,is_officer&order=sort,id'),
     API.all('reservations','select=*&order=date,start_hour,id'),
     API.all('blocks','select=*&order=date,id'),
     API.all('assignments','select=*&order=date,id'),
@@ -1319,6 +1319,7 @@ document.addEventListener('click',async e=>{
     case 'approve':guard(el,async()=>{const r=await API.rpc('admin_approve_join',{p_request_id:D.id});toast(r==='ok'?'승인했어요':r==='name_exists'?'이미 있는 이름이에요':'처리할 수 없어요');await refresh(true);openMembers()});break;
     case 'reject':if(confirm('이 가입 신청을 거절할까요?'))guard(el,async()=>{await API.rpc('admin_reject_join',{p_request_id:D.id});await refresh(true);openMembers()});break;
     case 'reset-pin':if(confirm(`${D.name}님의 PIN을 초기화할까요? 다시 가입 코드로 가입해야 해요.`))guard(el,async()=>{await API.rpc('admin_reset_pin',{p_member_id:+D.id});toast('PIN을 초기화했어요');openMembers()});break;
+    case 'toggle-officer':guard(el,async()=>{await API.rpc('admin_set_officer',{p_member_id:+D.id,p_flag:D.flag==='1'});await refresh(true);openMembers()});break;
     case 'toggle-admin':guard(el,async()=>{await API.rpc('admin_set_admin',{p_member_id:+D.id,p_flag:D.flag==='1'});await refresh(true);openMembers()});break;
     case 'rotate-code':if(confirm('가입 코드를 새로 만들까요? 이전 코드는 쓸 수 없게 돼요.'))guard(el,async()=>{const c=await API.rpc('rotate_invite_code');const x=$('#inviteCode');if(x)x.textContent=c;toast('새 가입 코드를 만들었어요')});break;
     case 'copy-code':copy($('#inviteCode').textContent,'가입 코드를 복사했어요');break;
@@ -1386,7 +1387,8 @@ async function openMembers(){
     <div class="item"><div class="grow"><code id="inviteCode" style="font-size:18px;letter-spacing:.05em">${esc(code)}</code></div>
       <button class="btn sm" data-act="copy-code">복사</button><button class="btn sm danger" data-act="rotate-code">재발급</button></div>
     <h2 class="sec">회원 ${list.length}명</h2>
-    <div class="list">${list.map(m=>{const o=S.memberObjs.find(x=>x.id===m.id)||{};return `<div class="item"><div class="grow"><span class="t">${esc(m.name)}</span> ${o.is_admin?'<span class="badge-admin">예약관리자</span>':''} <span class="muted small">${m.has_pin?'가입 완료':'미가입'}</span></div>
+    <div class="list">${list.map(m=>{const o=S.memberObjs.find(x=>x.id===m.id)||{};return `<div class="item"><div class="grow"><span class="t">${esc(m.name)}</span> ${o.is_admin?'<span class="badge-admin">예약관리자</span>':''} ${o.is_officer?'<span class="badge-admin" style="background:#cfe8ff;color:#0b3a66">임원</span>':''} <span class="muted small">${m.has_pin?'가입 완료':'미가입'}</span></div>
+      <button class="btn sm" data-act="toggle-officer" data-id="${m.id}" data-flag="${o.is_officer?0:1}">${o.is_officer?'임원 해제':'임원 지정'}</button>
       <button class="btn sm" data-act="toggle-admin" data-id="${m.id}" data-flag="${o.is_admin?0:1}">${o.is_admin?'관리자 해제':'관리자 지정'}</button>
       ${m.has_pin?`<button class="btn sm" data-act="reset-pin" data-id="${m.id}" data-name="${esc(m.name)}">PIN 초기화</button>`:''}</div>`}).join('')}</div>
     <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
