@@ -196,7 +196,7 @@ dialog h2{margin:0 0 12px;font-size:18px}
 .msg{font-size:13px;border-radius:8px;padding:6px 10px;margin-top:6px}
 .msg.err{background:var(--blocked);color:var(--blocked-ink)}.msg.warn{background:var(--joint);color:var(--joint-ink)}.msg.ok{background:var(--res);color:var(--res-ink)}
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a22;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:calc(100vw - 32px);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
-#toast.show{opacity:1}.lo-wrap{display:grid;gap:6px;max-width:460px}.lo-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.lo-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lo{border-radius:10px;padding:8px 4px;text-align:center;border:1px solid var(--line);min-height:56px;display:flex;flex-direction:column;justify-content:center;font-size:12px}.lo b{font-size:20px}.lo-free{background:var(--res);color:var(--res-ink)}.lo-part{background:var(--joint);color:var(--joint-ink)}.lo-full{background:var(--line);color:var(--muted)}#toast.act{pointer-events:auto}#toast .tbtn{margin-left:8px;border:1px solid #fff8;background:#fff2;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
+#toast.show{opacity:1}.form input,.form select,.form textarea{min-width:0;max-width:100%;box-sizing:border-box}dialog .card{min-width:0}.lo-wrap{display:grid;gap:6px;max-width:460px}.lo-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.lo-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lo{border-radius:10px;padding:8px 4px;text-align:center;border:1px solid var(--line);min-height:56px;display:flex;flex-direction:column;justify-content:center;font-size:12px}.lo b{font-size:20px}.lo-free{background:var(--res);color:var(--res-ink)}.lo-part{background:var(--joint);color:var(--joint-ink)}.lo-full{background:var(--line);color:var(--muted)}#toast.act{pointer-events:auto}#toast .tbtn{margin-left:8px;border:1px solid #fff8;background:#fff2;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
 .empty-note{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
 .kpi{background:var(--bg);border-radius:10px;padding:8px 12px}.kpi b{display:block;font-size:20px}
@@ -551,7 +551,7 @@ function courtLayout(date,map){
   const tile=c=>{
     const used=hs.filter(h=>map[c+':'+h]).length,who=[];
     hs.forEach(h=>{const x=map[c+':'+h];if(x){const n=x.t==='b'?x.b.label:x.r.member;if(!who.includes(n))who.push(n)}});
-    const cls=used===0?'lo-free':(used>=hs.length?'lo-full':'lo-part');
+    const cls=S.settings.seniorCourt===c&&!used?'lo-full':used===0?'lo-free':(used>=hs.length?'lo-full':'lo-part');
     return `<div class="lo ${cls}"><b>${c}</b><span>${used?esc(who.slice(0,2).join('·'))+(who.length>2?'…':''):(S.settings.seniorCourt===c?'시니어':'비어 있음')}</span></div>`};
   return `<div class="card"><h2>코트 배치도</h2><div class="lo-wrap"><div class="lo-top"><div class="lo-gap"></div>${tile(6)}${tile(5)}</div><div class="lo-row">${[4,3,2,1].map(tile).join('')}</div></div>
   <p class="muted small">${hs[0]}~${hs[hs.length-1]+1}시 기준 · 초록 빈 코트 / 노랑 일부 사용 / 회색 가득 참</p></div>`;
