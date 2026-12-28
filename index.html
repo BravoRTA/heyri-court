@@ -196,7 +196,7 @@ dialog h2{margin:0 0 12px;font-size:18px}
 .msg{font-size:13px;border-radius:8px;padding:6px 10px;margin-top:6px}
 .msg.err{background:var(--blocked);color:var(--blocked-ink)}.msg.warn{background:var(--joint);color:var(--joint-ink)}.msg.ok{background:var(--res);color:var(--res-ink)}
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a22;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:calc(100vw - 32px);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
-#toast.show{opacity:1}
+#toast.show{opacity:1}.lo-wrap{display:grid;gap:6px;max-width:460px}.lo-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.lo-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lo{border-radius:10px;padding:8px 4px;text-align:center;border:1px solid var(--line);min-height:56px;display:flex;flex-direction:column;justify-content:center;font-size:12px}.lo b{font-size:20px}.lo-free{background:var(--res);color:var(--res-ink)}.lo-part{background:var(--joint);color:var(--joint-ink)}.lo-full{background:var(--line);color:var(--muted)}#toast.act{pointer-events:auto}#toast .tbtn{margin-left:8px;border:1px solid #fff8;background:#fff2;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
 .empty-note{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
 .kpi{background:var(--bg);border-radius:10px;padding:8px 12px}.kpi b{display:block;font-size:20px}
@@ -363,7 +363,8 @@ async function loadAll(){
   S.wx=(wxr&&wxr[0]&&wxr[0].data)?{...wxr[0].data,savedAt:wxr[0].updated_at}:null;
   S.settings={...DEFAULT_SETTINGS,...((sett[0]&&sett[0].data)||{})};
   S.joinReqs=S.admin?(await API.rpc('admin_list_join_requests').catch(()=>[])):[];
-  S.sig=JSON.stringify([S.reservations,S.blocks,S.assignments,S.rules,S.swaps,S.notes,S.settings,S.memberObjs,S.joinReqs,S.admin]);
+  S.snaps=S.admin?(await API.rest('GET','/monthly_settlements?select=month,created_at,total,cnt&order=month.desc&limit=12').catch(()=>[])):[];
+  S.sig=JSON.stringify([S.reservations,S.blocks,S.assignments,S.rules,S.swaps,S.notes,S.settings,S.memberObjs,S.joinReqs,S.snaps,S.admin]);
 }
 async function refresh(force){
   if(S.mode!=='app')return;
@@ -543,6 +544,18 @@ function viewMonth(){
     <div class="mgrid">${cells}</div>${legend()}
     <p class="muted small">날짜를 누르면 코트별 일별 현황이 열려요.</p>`;
 }
+/* 하지석 코트 배치: 아래줄 왼쪽부터 4·3·2·1, 위쪽 오른쪽에 6·5 */
+function courtLayout(date,map){
+  const C=S.settings.courts;if(C!==6)return '';
+  const hs=isOff(date)?[7,8,9,10,11]:[17,18,19,20,21];
+  const tile=c=>{
+    const used=hs.filter(h=>map[c+':'+h]).length,who=[];
+    hs.forEach(h=>{const x=map[c+':'+h];if(x){const n=x.t==='b'?x.b.label:x.r.member;if(!who.includes(n))who.push(n)}});
+    const cls=used===0?'lo-free':(used>=hs.length?'lo-full':'lo-part');
+    return `<div class="lo ${cls}"><b>${c}</b><span>${used?esc(who.slice(0,2).join('·'))+(who.length>2?'…':''):(S.settings.seniorCourt===c?'시니어':'비어 있음')}</span></div>`};
+  return `<div class="card"><h2>코트 배치도</h2><div class="lo-wrap"><div class="lo-top"><div class="lo-gap"></div>${tile(6)}${tile(5)}</div><div class="lo-row">${[4,3,2,1].map(tile).join('')}</div></div>
+  <p class="muted small">${hs[0]}~${hs[hs.length-1]+1}시 기준 · 초록 빈 코트 / 노랑 일부 사용 / 회색 가득 참</p></div>`;
+}
 function viewDay(date){
   const map=dayMap(date),off=isOff(date);
   let hours=off?[7,8,9,10,11]:[17,18,19,20,21];
@@ -566,6 +579,7 @@ function viewDay(date){
     body+=`</tr>`;
   }
   const n=daySummary(date).n;
+  const layout=courtLayout(date,map);
   const extGroups=extGroupsOf(date);
   const extCard=S.admin?`<div class="card"><h2>타 클럽·행사 입력 (예약관리자)</h2>
     ${extGroups.length?`<div class="list">${extGroups.map(g=>`<div class="item"><div class="grow"><span class="badge ${BT_CLS[g.type]}">${BT_NAME[g.type]}</span> <b>${esc(g.label)}</b><br><span class="muted small">코트${g.courts.join('·')} · ${hh(g.start,g.hours)}시</span></div>
@@ -580,7 +594,7 @@ function viewDay(date){
       <div class="btns"><button class="btn primary" data-act="add-res" data-date="${date}">＋ 예약 결과 입력</button>
       <button class="btn" data-act="toggle-hours">${view.allHours?'기본 시간만':'전체 시간 보기'}</button>
       <button class="btn" data-act="goto-notice" data-date="${date}">📣 공지 문구</button></div>
-      <p class="muted small">이 날 회원 예약 ${n}건 · 빈 칸을 누르면 그 시간으로 입력창이 열려요. 휴대폰에서는 표를 옆으로 밀면 나머지 코트가 보여요.</p></div>${extCard}`;
+      <p class="muted small">이 날 회원 예약 ${n}건 · 빈 칸을 누르면 그 시간으로 입력창이 열려요. 휴대폰에서는 표를 옆으로 밀면 나머지 코트가 보여요.</p></div>${layout}${extCard}`;
 }
 
 /* --- 배정 --- */
@@ -829,10 +843,18 @@ function settleRows(month){
   const rs=S.reservations.filter(r=>r.date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
   return S.members.map((m,i)=>{const mine=rs.filter(r=>r.member===m);return {i:i+1,name:m,items:mine,total:mine.reduce((s,r)=>s+resPrice(r),0)}});
 }
+function snapBanner(m,total){
+  if(!S.admin)return '';
+  const sn=(S.snaps||[]).find(x=>x.month===m);
+  const when=sn?new Date(sn.created_at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  return `<div class="card" style="margin:8px 0"><p style="margin:0">${sn?`📌 <b>${when}</b>에 정산 내역을 만들었어요 (총 ${won(sn.total)}).${sn.total!==total?` <span class="muted">이후 내용이 바뀌어 지금은 ${won(total)}이에요.</span>`:''}`:`📌 이 달 정산 내역은 매월 말일 14:00에 자동으로 만들어지고 알림이 와요.`}</p>
+  <div class="btns"><button class="btn sm" data-act="make-settle">지금 ${m.slice(5).replace(/^0/,'')}월 정산 만들기</button></div></div>`;
+}
 function viewSettle(){
   const m=view.settleMonth,rows=settleRows(m),total=rows.reduce((s,r)=>s+r.total,0);
   const cnt=rows.reduce((s,r)=>s+r.items.filter(x=>x.status==='booked').length,0);
   return `<div class="toolbar"><h2>월별 정산</h2><input type="month" id="stMonth" value="${m}"></div>
+  ${snapBanner(m,total)}
   <div class="kpis"><div class="kpi"><span class="muted small">총 금액</span><b>${won(total)}</b></div><div class="kpi"><span class="muted small">예약 건수</span><b>${cnt}건</b></div></div>
   <div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>No</th><th>성명</th><th>내역</th><th class="num">합계</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td>${r.i}</td><td>${esc(r.name)}</td><td><div class="chips">${r.items.map(x=>{
@@ -851,24 +873,50 @@ function extGroupsOf(date){
   S.blocks.filter(b=>b.date===date&&b.type!=='rain').forEach(b=>{const k=[b.type,b.label,b.start,b.hours].join('|');(g[k]=g[k]||{type:b.type,label:b.label,start:b.start,hours:b.hours,courts:[],ids:[]});g[k].courts.push(b.court);g[k].ids.push(b.id)});
   return Object.values(g).map(x=>({...x,courts:x.courts.sort((a,b)=>a-b)})).sort((a,b)=>a.start-b.start||a.label.localeCompare(b.label));
 }
-/* 카톡 "예약 현황" 글 → {date, event, courts:[{court,ranges:[[시작,끝]]}]} */
+/* 카톡 "예약 현황" 글 → {club, days:[{date,note,joint,label,courts:[{court,ranges}]}]}
+   날짜 머리글(12/28(월), 1월 3일 …)마다 구역을 나눠서 읽어요. 12월→1월이 되면 해가 넘어가요. */
 function parseStatus(text){
-  const out={date:null,event:null,courts:[]};
-  const dm=text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-  if(dm){const t=today(),y=+t.slice(0,4);let yy=y;const m=+dm[1];if(m<+t.slice(5,7)-6)yy=y+1;out.date=`${yy}-${pad(m)}-${pad(+dm[2])}`}
+  const out={club:'',days:[]};
+  const t=today(),ty=+t.slice(0,4),tm=+t.slice(5,7);
+  const HDR=/^[^\d\n]*?(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?(?!\s*번)(?![\d])/;
+  let cur=null,prevM=0,yy=ty,pre=[];
   for(const raw of text.split(/\r?\n/)){
     const line=raw.trim();if(!line)continue;
-    const cm=line.match(/^(\d)\s*번\s*[:：]\s*(.+)$/);
-    if(cm){
+    if(!/^\d\s*번/.test(line)){
+      const h=line.match(HDR);
+      if(h&&+h[1]>=1&&+h[1]<=12&&+h[2]>=1&&+h[2]<=31){
+        const m=+h[1];
+        if(!prevM){yy=ty;if(m<tm-6)yy=ty+1}else if(m<prevM)yy++;
+        prevM=m;
+        cur={date:`${yy}-${pad(m)}-${pad(+h[2])}`,note:'',joint:false,jointLabel:'',courts:[]};
+        out.days.push(cur);
+        const rest=line.slice(h[0].length);
+        if(/공동/.test(rest))cur.joint=true;
+        continue;
+      }
+    }
+    const cm=line.match(/^(\d)\s*번\s*[:：]?\s*(.*)$/);
+    if(cm&&cur){
       const court=+cm[1],val=cm[2].trim(),ranges=[];
       if(/전\s*시간/.test(val))ranges.push([6,22]);
-      else for(const m of val.matchAll(/(\d{1,2})\s*[-~–]\s*(\d{1,2})/g)){const a=+m[1],b=+m[2];if(a>=6&&b<=22&&b>a)ranges.push([a,b])}
-      if(ranges.length)out.courts.push({court,ranges});
+      else for(const m of val.matchAll(/(\d{1,2})\s*(?:시)?\s*[-~–]\s*(\d{1,2})/g)){const a=+m[1],b=+m[2];if(a>=6&&b<=22&&b>a)ranges.push([a,b])}
+      if(ranges.length)cur.courts.push({court,ranges});
       continue;
     }
     const em=line.match(/^[•·\-*▪●○]\s*(.+)$/);
-    if(em&&!out.event){const label=em[1].replace(/\(?\s*공동\s*사용\s*\)?/,'').trim();out.event={label:label||em[1].trim(),joint:/공동/.test(em[1])}}
+    if(em){
+      if(!cur){pre.push(em[1]);continue}
+      if(/공동/.test(em[1])){cur.joint=true;const l=em[1].replace(/\(?\s*공동\s*사용\s*\)?/,'').trim();if(l)cur.jointLabel=l}
+      else cur.note=(cur.note?cur.note+' ':'')+em[1].trim();
+      continue;
+    }
+    if(!cur){
+      const rest=line.replace(/안녕하세요[?？!.\s]*/,'').replace(/코트\s*예약\s*현황\s*(입니다)?[.\s]*/,'').replace(/\[|\]/g,'').trim();
+      if(rest&&rest.length<=14&&!/\d/.test(rest))out.club=rest;
+    }
   }
+  if(!out.club&&pre.length)out.club=pre[0].replace(/\(?\s*공동\s*사용\s*\)?/,'').trim();
+  out.days.forEach(d=>{d.label=d.joint?(d.jointLabel||out.club||'공동 사용'):(out.club||'타 클럽')});
   return out;
 }
 /* 이미 회원 예약·등록된 칸은 빼고, 새로 넣을 칸만 코트별 연속 구간으로 */
@@ -890,8 +938,8 @@ function openExt(date){
   const C=S.settings.courts;
   openDlg(`<h2>타 클럽·행사 예약 입력</h2>
   <details open><summary><b>단톡방 글 붙여넣기</b> (한 번에 입력)</summary>
-    <p class="muted small">예: [ 11월 15일(일) 예약 현황 ] 아래 "2번 : 07-12시,17-19시" 같은 글을 그대로 붙여 넣으세요. 우리 회원이 이미 예약한 칸은 빼고, 나머지만 타 클럽 예약으로 넣어요.</p>
-    <textarea id="ex_paste" rows="6" placeholder="[ 11월 15일(일) 예약 현황 ]&#10;• 아너스월대(공동사용)&#10;1번 : 전시간&#10;2번 : 07-12시,17-19시"></textarea>
+    <p class="muted small">단톡방의 "코트 예약 현황" 글을 며칠치라도 통째로 붙여 넣으세요. 날짜별로 나눠서 읽어요. 우리 회원이 이미 예약한 칸은 빼고, 나머지만 타 클럽 예약으로 넣어요.</p>
+    <textarea id="ex_paste" rows="6" placeholder="세컨윈드&#10;12/28(월)&#10;1번 : 전시간&#10;12/29(화)&#10;2번 : 18-22시"></textarea>
     <div class="btns"><button class="btn" data-act="ext-parse">내용 확인</button></div><div id="ex_prev"></div></details>
   <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
   <details><summary><b>직접 입력</b></summary>
@@ -907,22 +955,54 @@ function openExt(date){
   <div class="btns"><button class="btn" data-act="close">닫기</button></div>`);
 }
 function extPreview(){
-  const txt=$('#ex_paste').value,p=parseStatus(txt);extDraft.parsed=p;
-  if(!p.courts.length){$('#ex_prev').innerHTML='<p class="msg err">코트별 시간을 찾지 못했어요. "2번 : 07-12시" 모양이어야 해요.</p>';return}
-  const date=p.date||extDraft.date,type=p.event&&p.event.joint?'joint':'club',label=p.event?p.event.label:'타 클럽';
-  extDraft.pdate=date;extDraft.ptype=type;extDraft.plabel=label;
-  const rows=newBlockRows(date,p.courts,type,label);
-  $('#ex_prev').innerHTML=`<div class="card" style="margin:8px 0"><p style="margin:0 0 6px"><b>${fmtDate(date)}</b> 기준</p>
-    <div class="form"><label>구분</label><select id="ex_ptype"><option value="club" ${type==='club'?'selected':''}>타 클럽 예약</option><option value="joint" ${type==='joint'?'selected':''}>공동 사용</option></select>
-    <label>이름·행사</label><input type="text" id="ex_plabel" value="${esc(label)}" maxlength="30"></div>
-    <div class="list" style="margin-top:8px">${p.courts.map(c=>`<div class="item"><div class="grow">${c.court}번 : ${c.ranges.map(([a,b])=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}시`).join(', ')}</div></div>`).join('')}</div>
-    <p class="muted small">새로 넣을 칸: <b>${rows.reduce((n,r)=>n+r.hours,0)}시간</b> (이미 회원 예약·등록된 칸은 제외)</p>
-    <div class="btns"><button class="btn primary" data-act="ext-save-paste">이 내용으로 저장</button></div></div>`;
+  const p=parseStatus($('#ex_paste').value);extDraft.parsed=p;
+  const days=p.days.filter(d=>d.courts.length);
+  if(!days.length){$('#ex_prev').innerHTML='<p class="msg err">날짜별 코트 시간을 찾지 못했어요. "12/28(월)" 아래에 "2번 : 18-22시" 모양이어야 해요.</p>';return}
+  extDraft.days=days;
+  $('#ex_prev').innerHTML=`<p style="margin:8px 0 4px"><b>${days.length}일치</b>를 찾았어요. 날짜마다 확인하고 저장하세요.</p>`+days.map((d,i)=>{
+    const rows=newBlockRows(d.date,d.courts,d.joint?'joint':'club',d.label);
+    const n=rows.reduce((x,r)=>x+r.hours,0);
+    return `<div class="card" style="margin:8px 0" data-i="${i}"><label style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" class="exd_on" ${n?'checked':''} ${n?'':'disabled'}> <b>${fmtDate(d.date)}</b> <span class="muted small">${n?`새로 넣을 칸 ${n}시간`:'새로 넣을 칸 없음'}</span></label>
+      <div class="form"><label>구분</label><select class="exd_type"><option value="club" ${d.joint?'':'selected'}>타 클럽 예약</option><option value="joint" ${d.joint?'selected':''}>공동 사용</option></select>
+      <label>이름·행사</label><input type="text" class="exd_label" value="${esc(d.label)}" maxlength="30"></div>
+      <div class="list" style="margin-top:6px">${d.courts.map(c=>`<div class="item"><div class="grow">${c.court}번 : ${c.ranges.map(([a,b])=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}시`).join(', ')}</div></div>`).join('')}</div>
+      ${d.note?`<p class="muted small">참고 메모: ${esc(d.note)} <span class="muted">(저장되지 않아요)</span></p>`:''}</div>`}).join('')+
+    `<p class="muted small">이미 회원 예약·등록된 칸은 자동으로 빼요. 이름·구분은 날짜마다 고칠 수 있어요.</p><div class="btns"><button class="btn primary" data-act="ext-save-paste">체크한 날짜 모두 저장</button></div>`;
 }
-async function extInsert(rows){
+/* 되돌리기 기록: undo = {del:{table,ids}, ins:{table,rows}, patch:{table,id,row}} */
+async function logAction(kind,summary,undo){
+  try{const r=await API.rest('POST','/action_log',{member_id:S.meId,kind,summary,undo},'return=representation');return r&&r[0]&&r[0].id}catch(e){return null}
+}
+async function runUndo(log){
+  const u=log.undo||{};
+  if(u.del&&u.del.ids&&u.del.ids.length)await API.rest('DELETE',`/${u.del.table}?id=in.(${u.del.ids.join(',')})`,undefined,'return=minimal');
+  if(u.ins&&u.ins.rows&&u.ins.rows.length)await API.rest('POST',`/${u.ins.table}`,u.ins.rows,'return=minimal');
+  if(u.patch)await API.rest('PATCH',`/${u.patch.table}?id=eq.${u.patch.id}`,u.patch.row,'return=minimal');
+  await API.rest('PATCH','/action_log?id=eq.'+log.id,{undone_at:new Date().toISOString()},'return=minimal');
+}
+function toastUndo(text,logId){
+  const el=$('#toast');
+  el.innerHTML=`${esc(text)}${logId?` <button class="tbtn" data-act="undo" data-id="${logId}">↩ 되돌리기</button>`:''}`;
+  el.classList.add('show');el.classList.toggle('act',!!logId);
+  clearTimeout(toast._t);toast._t=setTimeout(()=>{el.classList.remove('show','act')},logId?9000:3200);
+}
+const resRow=r=>({id:r.id,date:r.date,court:r.court,start_hour:r.start,hours:r.hours,member_id:r.memberId,status:r.status,cancelled_on:r.cancelledOn||null,recorded_by:r.recordedId||null});
+const blkRow=b=>({id:b.id,date:b.date,court:b.court,start_hour:b.start,hours:b.hours,type:b.type,label:b.label});
+async function extInsert(rows,summary){
   if(!rows.length){toast('새로 넣을 칸이 없어요 (이미 등록됐어요)');return false}
-  await API.rest('POST','/blocks',rows,'return=minimal');
-  await refresh(true);return true;
+  const got=await API.rest('POST','/blocks',rows,'return=representation');
+  const lid=await logAction('ext_add',summary||`타 클럽·행사 ${rows.length}건 입력`,{del:{table:'blocks',ids:(got||[]).map(x=>x.id)}});
+  await refresh(true);return lid||true;
+}
+async function openUndoList(){
+  openDlg(`<h2>최근 작업 되돌리기</h2><div class="empty-note">불러오는 중…</div>`);
+  try{
+    const rows=await API.rest('GET','/action_log?select=*&order=created_at.desc&limit=20');
+    openDlg(`<h2>최근 작업 되돌리기</h2><p class="muted small">${S.admin?'모든 회원의':'내가 한'} 최근 입력·수정·삭제예요. 되돌리기를 누르면 그 작업 전 상태로 돌아가요.</p>
+    <div class="list">${rows.length?rows.map(r=>`<div class="item" style="${r.undone_at?'opacity:.55':''}"><div class="grow"><span class="t">${esc(r.summary)}</span><br><span class="muted small">${new Date(r.created_at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${esc(S.byId[r.member_id]||'')}${r.undone_at?' · 되돌림':''}</span></div>
+      ${r.undone_at?'':`<button class="btn sm" data-act="undo" data-id="${r.id}" data-from="list">되돌리기</button>`}</div>`).join(''):'<div class="empty-note">아직 기록이 없어요</div>'}</div>
+    <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
+  }catch(e){openDlg(`<h2>최근 작업 되돌리기</h2><div class="msg err">${esc(errMsg(e))}</div><div class="btns"><button class="btn" data-act="close">닫기</button></div>`)}
 }
 
 /* --- 공지 --- */
@@ -998,7 +1078,7 @@ function showAlarm(title,text){const d=$('#alarmDlg');if(!d)return;
   d.innerHTML=`<div class="alarm-bell" aria-hidden="true">⏰</div><h2 class="alarm-h" id="alarmH">${esc(title)}</h2><p class="alarm-t">${esc(text)}</p><div class="btns"><button class="btn primary grow" data-act="alarm-ok">확인 (알람 끄기)</button></div>`;
   try{if(!d.open)d.showModal()}catch(e){}Snd.ring()}
 $('#alarmDlg').addEventListener('close',()=>Snd.stop());
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),3200)}
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.remove('act');el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),3200)}
 async function guard(btn,fn){
   if(btn&&btn.disabled)return;if(btn)btn.disabled=true;
   try{return await fn()}catch(e){toast(errMsg(e))}finally{if(btn)btn.disabled=false}
@@ -1100,14 +1180,31 @@ document.addEventListener('click',async e=>{
       const cs=[...document.querySelectorAll('#ex_courts input:checked')].map(i=>+i.value),st=+$('#ex_s').value,en=+$('#ex_e').value;
       if(!date||!cs.length||en<=st){toast('날짜·코트·시간을 확인해 주세요');return}
       const rows=newBlockRows(date,cs.map(c=>({court:c,ranges:[[st,en]]})),type,label);
-      if(await extInsert(rows)){closeDlg();toast(`${rows.length}건 저장했어요`)}
+      {const lid=await extInsert(rows);if(lid){closeDlg();toastUndo(`${rows.length}건 저장했어요`,lid===true?null:lid)}}
     });break;
     case 'ext-save-paste':guard(el,async()=>{
-      const p=extDraft.parsed,type=$('#ex_ptype').value,label=$('#ex_plabel').value.trim()||BT_NAME[type];
-      const rows=newBlockRows(extDraft.pdate,p.courts,type,label);
-      if(await extInsert(rows)){closeDlg();toast(`${rows.length}건 저장했어요`)}
+      const cards=[...document.querySelectorAll('#ex_prev [data-i]')];let rows=[],days=0;
+      for(const c of cards){
+        if(!c.querySelector('.exd_on').checked)continue;
+        const d=extDraft.days[+c.dataset.i],type=c.querySelector('.exd_type').value,label=c.querySelector('.exd_label').value.trim()||BT_NAME[type];
+        const r=newBlockRows(d.date,d.courts,type,label);if(r.length){rows=rows.concat(r);days++}
+      }
+      if(!rows.length){toast('저장할 날짜를 체크해 주세요');return}
+      const lid=await extInsert(rows,`타 클럽·행사 ${days}일치 입력`);
+      if(lid){closeDlg();toastUndo(`${days}일치 ${rows.length}건 저장했어요`,lid===true?null:lid)}
     });break;
-    case 'ext-del':if(confirm('이 예약 표시를 지울까요?'))guard(el,async()=>{for(const id of D.ids.split(','))await API.rest('DELETE','/blocks?id=eq.'+id,undefined,'return=minimal');await refresh(true);toast('삭제했어요')});break;
+    case 'ext-del':if(confirm('이 예약 표시를 지울까요?'))guard(el,async()=>{
+      const ids=D.ids.split(','),old=S.blocks.filter(b=>ids.includes(b.id)).map(blkRow);
+      for(const id of ids)await API.rest('DELETE','/blocks?id=eq.'+id,undefined,'return=minimal');
+      const lid=await logAction('ext_del',`타 클럽·행사 ${old.length}건 삭제`,{ins:{table:'blocks',rows:old}});
+      await refresh(true);toastUndo('삭제했어요',lid)});break;
+    case 'undo':guard(el,async()=>{
+      const rows=await API.rest('GET','/action_log?select=*&id=eq.'+D.id);
+      if(!rows[0]||rows[0].undone_at){toast('이미 되돌린 작업이에요');return}
+      await runUndo(rows[0]);await refresh(true);
+      if(D.from==='list')openUndoList();toast('되돌렸어요')});break;
+    case 'undo-list':openUndoList();break;
+    case 'make-settle':guard(el,async()=>{await API.rpc('admin_make_settlement',{p_month:view.settleMonth});await refresh(true);toast('정산 내역을 만들었어요')});break;
     case 'goto-notice':view.noticeDate=D.date;view.tab='notice';render();break;
     case 'cell':openRes({date:D.date,court:+D.court,start:+D.hour,hours:1});break;
     case 'add-res':openRes({date:D.date});break;
@@ -1116,15 +1213,22 @@ document.addEventListener('click',async e=>{
       readDraft();const v=validateRes(draft);if(v.err.length)return;
       if(v.dup&&!confirm(`${draft.member}님은 ${fmtDate(draft.date)}에 이미 예약이 있어요.\n한 사람이 두 코트를 잡은 게 맞으면 저장하세요. 계속할까요?`))return;
       const row={date:draft.date,court:draft.court,start_hour:draft.start,hours:draft.hours,member_id:S.idOf[draft.member],status:draft.status,cancelled_on:draft.status==='self_cancel'?draft.cancelledOn:null};
-      if(draft.id)await API.rest('PATCH','/reservations?id=eq.'+draft.id,row,'return=minimal');
-      else await API.rest('POST','/reservations',{...row,recorded_by:S.meId},'return=minimal');
+      let lid=null;
+      if(draft.id){
+        const before=S.reservations.find(r=>r.id===draft.id);
+        await API.rest('PATCH','/reservations?id=eq.'+draft.id,row,'return=minimal');
+        if(before){const b=resRow(before);delete b.id;lid=await logAction('res_edit',`${draft.member} ${fmtDate(draft.date)} 예약 수정`,{patch:{table:'reservations',id:draft.id,row:b}})}
+      }else{
+        const got=await API.rest('POST','/reservations',{...row,recorded_by:S.meId},'return=representation');
+        if(got&&got[0])lid=await logAction('res_add',`${draft.member} ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court} 입력`,{del:{table:'reservations',ids:[got[0].id]}});
+      }
       const proxy=!draft.id&&draft.status==='booked'&&row.member_id!==S.meId;
       if(draft.status==='booked'&&row.member_id!==S.meId)await noteTo(row.member_id,`${proxy?S.me+'님이 대신 잡아 ':''}${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court} 예약이 ${proxy?'기록됐어요. 본인 이름으로 정산돼요':'기록됐어요'}`).catch(()=>{});
       if(proxy&&!S.admin)await noteAdmin(`🤝 ${S.me}님이 ${draft.member}님 이름으로 ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court} 예약을 대신 기록했어요`).catch(()=>{});
       if(draft.alt&&draft.status==='booked')await noteAdmin(`🔄 ${draft.member}님: 배정(${draft.alt})은 못 잡고, ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court}를 예약했어요`).catch(()=>{});
-      await refresh(true);closeDlg();toast('저장했어요');
+      await refresh(true);closeDlg();toastUndo('저장했어요',lid);
     });break;
-    case 'del-res':if(confirm('이 예약 기록을 삭제할까요?'))guard(el,async()=>{await API.rest('DELETE','/reservations?id=eq.'+draft.id,undefined,'return=minimal');await refresh(true);closeDlg();toast('삭제했어요')});break;
+    case 'del-res':if(confirm('이 예약 기록을 삭제할까요?'))guard(el,async()=>{const old=S.reservations.find(r=>r.id===draft.id);await API.rest('DELETE','/reservations?id=eq.'+draft.id,undefined,'return=minimal');const lid=old?await logAction('res_del',`${old.member} ${fmtDate(old.date)} 예약 삭제`,{ins:{table:'reservations',rows:[resRow(old)]}}):null;await refresh(true);closeDlg();toastUndo('삭제했어요',lid)});break;
     /* 배정 */
     case 'add-assign':guard(el,async()=>{
       const m=$('#as_m').value,s=+$('#as_s').value,h=+$('#as_h').value,d=view.assignDate,c=+$('#as_c').value||null;
@@ -1253,7 +1357,7 @@ function openSettings(){
   <div class="btns">${S.admin?'<button class="btn primary grow" data-act="save-settings">저장</button>':''}<button class="btn ${S.admin?'':'grow'}" data-act="close">닫기</button></div>
   <h2 class="sec">내 계정</h2>
   <div class="btns"><button class="btn sm primary" data-act="push-on">📲 푸시 알림 켜기</button><button class="btn sm" data-act="push-test">푸시 테스트</button><button class="btn sm" data-act="alarm-toggle">${Snd.on()?'🔔 알람 소리 켜짐':'🔕 알람 소리 꺼짐'}</button><button class="btn sm" data-act="alarm-test">🔊 알람 소리 테스트</button><button class="btn sm" data-act="test-alert">앱 안 알림 테스트</button>
-  ${S.admin?'<button class="btn sm" data-act="members">👥 회원·가입 관리</button>':''}<button class="btn sm danger" data-act="logout">로그아웃</button></div>
+  <button class="btn sm" data-act="undo-list">↩️ 최근 작업 되돌리기</button>${S.admin?'<button class="btn sm" data-act="members">👥 회원·가입 관리</button>':''}<button class="btn sm danger" data-act="logout">로그아웃</button></div>
   <p id="alertMsg" role="status" aria-live="polite" style="font-weight:700;margin:8px 0"></p>
   <p class="muted small">"푸시 알림 켜기"를 누르면 앱을 닫아 둬도 예약 10분 전(06:50)과 새 알림이 폰으로 와요. 아이폰은 먼저 사파리 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 설치된 앱에서 켜 주세요.</p>
   <p class="muted small">앱이 열려 있을 때는 07:00 10분 전에 알람처럼 소리와 진동이 울려요(화면을 한 번 터치해 두면 소리가 나요). 앱을 닫아 둔 상태의 푸시 알림 소리는 폰의 알림음 설정을 따라요.</p>`);
