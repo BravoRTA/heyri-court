@@ -956,6 +956,8 @@ function openExt(date){
 }
 function extPreview(){
   const p=parseStatus($('#ex_paste').value);extDraft.parsed=p;
+  const sr=S.settings.seniorCourt;
+  p.days.forEach(d=>{d.courts=d.courts.filter(c=>!sr||c.court!==sr)});
   const days=p.days.filter(d=>d.courts.length);
   if(!days.length){$('#ex_prev').innerHTML='<p class="msg err">날짜별 코트 시간을 찾지 못했어요. "12/28(월)" 아래에 "2번 : 18-22시" 모양이어야 해요.</p>';return}
   extDraft.days=days;
@@ -967,7 +969,7 @@ function extPreview(){
       <label>이름·행사</label><input type="text" class="exd_label" value="${esc(d.label)}" maxlength="30"></div>
       <div class="list" style="margin-top:6px">${d.courts.map(c=>`<div class="item"><div class="grow">${c.court}번 : ${c.ranges.map(([a,b])=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}시`).join(', ')}</div></div>`).join('')}</div>
       ${d.note?`<p class="muted small">참고 메모: ${esc(d.note)} <span class="muted">(저장되지 않아요)</span></p>`:''}</div>`}).join('')+
-    `<p class="muted small">이미 회원 예약·등록된 칸은 자동으로 빼요. 이름·구분은 날짜마다 고칠 수 있어요.</p><div class="btns"><button class="btn primary" data-act="ext-save-paste">체크한 날짜 모두 저장</button></div>`;
+    `<p class="muted small">이미 회원 예약·등록된 칸은 자동으로 빼요. 시니어 고정 코트(${sr?sr+'번':'없음'})는 입력에서 제외해요. 이름·구분은 날짜마다 고칠 수 있어요.</p><div class="btns"><button class="btn primary" data-act="ext-save-paste">체크한 날짜 모두 저장</button></div>`;
 }
 /* 되돌리기 기록: undo = {del:{table,ids}, ins:{table,rows}, patch:{table,id,row}} */
 async function logAction(kind,summary,undo){
