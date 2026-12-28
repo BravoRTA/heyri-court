@@ -196,7 +196,7 @@ dialog h2{margin:0 0 12px;font-size:18px}
 .msg{font-size:13px;border-radius:8px;padding:6px 10px;margin-top:6px}
 .msg.err{background:var(--blocked);color:var(--blocked-ink)}.msg.warn{background:var(--joint);color:var(--joint-ink)}.msg.ok{background:var(--res);color:var(--res-ink)}
 #toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a22;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:calc(100vw - 32px);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
-#toast.show{opacity:1}.form input,.form select,.form textarea{min-width:0;max-width:100%;box-sizing:border-box}dialog .card{min-width:0}.lo-wrap{display:grid;gap:6px;max-width:460px}.lo-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.lo-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lo{border-radius:10px;padding:8px 4px;text-align:center;border:1px solid var(--line);min-height:56px;display:flex;flex-direction:column;justify-content:center;font-size:12px}.lo b{font-size:20px}.lo-free{background:var(--res);color:var(--res-ink)}.lo-part{background:var(--joint);color:var(--joint-ink)}.lo-full{background:var(--line);color:var(--muted)}#toast.act{pointer-events:auto}#toast .tbtn{margin-left:8px;border:1px solid #fff8;background:#fff2;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
+#toast.show{opacity:1}.form input,.form select,.form textarea{min-width:0;max-width:100%;box-sizing:border-box}dialog .card{min-width:0}.menu-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}.menu-list .btn{width:100%;text-align:left;justify-content:flex-start;min-height:46px}.lo-wrap{display:grid;gap:6px;max-width:460px}.lo-top{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.lo-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lo{border-radius:10px;padding:8px 4px;text-align:center;border:1px solid var(--line);min-height:56px;display:flex;flex-direction:column;justify-content:center;font-size:12px}.lo b{font-size:20px}.lo-free{background:var(--res);color:var(--res-ink)}.lo-part{background:var(--joint);color:var(--joint-ink)}.lo-full{background:var(--line);color:var(--muted)}#toast.act{pointer-events:auto}#toast .tbtn{margin-left:8px;border:1px solid #fff8;background:#fff2;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer}
 .empty-note{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
 .kpi{background:var(--bg);border-radius:10px;padding:8px 12px}.kpi b{display:block;font-size:20px}
@@ -1004,7 +1004,7 @@ async function openUndoList(){
     openDlg(`<h2>최근 작업 되돌리기</h2><p class="muted small">${S.admin?'모든 회원의':'내가 한'} 최근 입력·수정·삭제예요. 되돌리기를 누르면 그 작업 전 상태로 돌아가요.</p>
     <div class="list">${rows.length?rows.map(r=>`<div class="item" style="${r.undone_at?'opacity:.55':''}"><div class="grow"><span class="t">${esc(r.summary)}</span><br><span class="muted small">${new Date(r.created_at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${esc(S.byId[r.member_id]||'')}${r.undone_at?' · 되돌림':''}</span></div>
       ${r.undone_at?'':`<button class="btn sm" data-act="undo" data-id="${r.id}" data-from="list">되돌리기</button>`}</div>`).join(''):'<div class="empty-note">아직 기록이 없어요</div>'}</div>
-    <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
+    <div class="btns"><button class="btn grow" data-act="settings">뒤로</button></div>`);
   }catch(e){openDlg(`<h2>최근 작업 되돌리기</h2><div class="msg err">${esc(errMsg(e))}</div><div class="btns"><button class="btn" data-act="close">닫기</button></div>`)}
 }
 
@@ -1207,6 +1207,7 @@ document.addEventListener('click',async e=>{
       await runUndo(rows[0]);await refresh(true);
       if(D.from==='list')openUndoList();toast('되돌렸어요')});break;
     case 'undo-list':openUndoList();break;
+    case 'rates':openRates();break;
     case 'make-settle':guard(el,async()=>{await API.rpc('admin_make_settlement',{p_month:view.settleMonth});await refresh(true);toast('정산 내역을 만들었어요')});break;
     case 'goto-notice':view.noticeDate=D.date;view.tab='notice';render();break;
     case 'cell':openRes({date:D.date,court:+D.court,start:+D.hour,hours:1});break;
@@ -1344,8 +1345,17 @@ function exportCsv(){
 
 /* ============ 설정 · 회원 관리 ============ */
 function openSettings(){
+  openDlg(`<h2>설정</h2>
+  <div class="menu-list"><button class="btn primary" data-act="push-on">📲 푸시 알림 켜기</button><button class="btn" data-act="push-test">푸시 테스트</button><button class="btn" data-act="alarm-toggle">${Snd.on()?'🔔 알람 소리 켜짐':'🔕 알람 소리 꺼짐'}</button><button class="btn" data-act="alarm-test">🔊 알람 소리 테스트</button><button class="btn" data-act="test-alert">앱 안 알림 테스트</button>
+  <button class="btn" data-act="undo-list">↩️ 최근 작업 되돌리기</button><button class="btn" data-act="rates">💰 요금·운영 설정</button>${S.admin?'<button class="btn" data-act="members">👥 회원·가입 관리</button>':''}<button class="btn danger" data-act="logout">로그아웃</button></div>
+  <p id="alertMsg" role="status" aria-live="polite" style="font-weight:700;margin:8px 0"></p>
+  <p class="muted small">"푸시 알림 켜기"를 누르면 앱을 닫아 둬도 예약 10분 전(06:50)과 새 알림이 폰으로 와요. 아이폰은 먼저 사파리 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 설치된 앱에서 켜 주세요.</p>
+  <p class="muted small">앱이 열려 있을 때는 07:00 10분 전에 알람처럼 소리와 진동이 울려요(화면을 한 번 터치해 두면 소리가 나요). 앱을 닫아 둔 상태의 푸시 알림 소리는 폰의 알림음 설정을 따라요.</p>
+  <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
+}
+function openRates(){
   const s=S.settings,r=s.rates,dis=S.admin?'':'disabled';
-  openDlg(`<h2>설정</h2>${S.admin?'':'<p class="muted small">요금표 등은 예약관리자만 바꿀 수 있어요.</p>'}<div class="form">
+  openDlg(`<h2>요금·운영 설정</h2>${S.admin?'':'<p class="muted small">요금표 등은 예약관리자만 바꿀 수 있어요.</p>'}<div class="form">
    <label>평일 새벽·주간</label><input type="number" id="s_wd_d" value="${r.wd.day}" step="100" ${dis}>
    <label>평일 야간</label><input type="number" id="s_wd_n" value="${r.wd.night}" step="100" ${dis}>
    <label>주말 새벽·주간</label><input type="number" id="s_we_d" value="${r.we.day}" step="100" ${dis}>
@@ -1357,13 +1367,7 @@ function openSettings(){
    <label class="full">공지사항(홈 화면 맨 위에 표시)</label><textarea class="full" id="s_an" rows="2" ${dis}>${esc(s.announcement||'')}</textarea>
    <label class="full">공휴일(주말 요금 적용, 쉼표로 구분)</label><textarea class="full" id="s_ho" rows="2" ${dis}>${esc(s.holidays.join(', '))}</textarea></div>
   <p class="muted small">요금은 협회 안내 기준이에요(새벽·주간·야간은 일출·일몰에 따라 바뀔 수 있어요).</p>
-  <div class="btns">${S.admin?'<button class="btn primary grow" data-act="save-settings">저장</button>':''}<button class="btn ${S.admin?'':'grow'}" data-act="close">닫기</button></div>
-  <h2 class="sec">내 계정</h2>
-  <div class="btns"><button class="btn sm primary" data-act="push-on">📲 푸시 알림 켜기</button><button class="btn sm" data-act="push-test">푸시 테스트</button><button class="btn sm" data-act="alarm-toggle">${Snd.on()?'🔔 알람 소리 켜짐':'🔕 알람 소리 꺼짐'}</button><button class="btn sm" data-act="alarm-test">🔊 알람 소리 테스트</button><button class="btn sm" data-act="test-alert">앱 안 알림 테스트</button>
-  <button class="btn sm" data-act="undo-list">↩️ 최근 작업 되돌리기</button>${S.admin?'<button class="btn sm" data-act="members">👥 회원·가입 관리</button>':''}<button class="btn sm danger" data-act="logout">로그아웃</button></div>
-  <p id="alertMsg" role="status" aria-live="polite" style="font-weight:700;margin:8px 0"></p>
-  <p class="muted small">"푸시 알림 켜기"를 누르면 앱을 닫아 둬도 예약 10분 전(06:50)과 새 알림이 폰으로 와요. 아이폰은 먼저 사파리 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 설치된 앱에서 켜 주세요.</p>
-  <p class="muted small">앱이 열려 있을 때는 07:00 10분 전에 알람처럼 소리와 진동이 울려요(화면을 한 번 터치해 두면 소리가 나요). 앱을 닫아 둔 상태의 푸시 알림 소리는 폰의 알림음 설정을 따라요.</p>`);
+  <div class="btns">${S.admin?'<button class="btn primary grow" data-act="save-settings">저장</button>':''}<button class="btn ${S.admin?'':'grow'}" data-act="settings">뒤로</button></div>`);
 }
 async function saveSettings(){
   const n=id=>+$(id).value,s=JSON.parse(JSON.stringify(S.settings));
@@ -1391,7 +1395,7 @@ async function openMembers(){
       <select class="officer-sel" data-id="${m.id}" aria-label="${esc(m.name)} 임원 직책"><option value="">임원 아님</option>${['회장','부회장','총무','경기이사'].map(r=>`<option ${o.officer_role===r?'selected':''}>${r}</option>`).join('')}</select>
       <button class="btn sm" data-act="toggle-admin" data-id="${m.id}" data-flag="${o.is_admin?0:1}">${o.is_admin?'관리자 해제':'관리자 지정'}</button>
       ${m.has_pin?`<button class="btn sm" data-act="reset-pin" data-id="${m.id}" data-name="${esc(m.name)}">PIN 초기화</button>`:''}</div>`}).join('')}</div>
-    <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
+    <div class="btns"><button class="btn grow" data-act="settings">뒤로</button></div>`);
   }catch(e){openDlg(`<h2>회원·가입 관리</h2><div class="msg err">${esc(errMsg(e))}</div><div class="btns"><button class="btn" data-act="close">닫기</button></div>`)}
 }
 
