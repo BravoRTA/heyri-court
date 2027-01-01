@@ -1132,11 +1132,72 @@ function openBlk(id,hour){
   <div class="btns"><button class="btn primary grow" data-act="blk-save" data-id="${b.id}">저장</button><button class="btn danger" data-act="blk-del" data-id="${b.id}">삭제</button><button class="btn" data-act="close">닫기</button></div>`);
 }
 function proxyTxt(r){return r.helpedId?` · 🤝 ${esc(nameOf(r.helpedId))}님 대신 잡아 줌`:''}
+/* ---- 결제완료 캡처 읽기 (기기 안에서 글자 인식, 외부로 사진을 보내지 않음) ---- */
+let ocrWorker=null;
+function loadScript(src){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error('글자 인식 도구를 불러오지 못했어요 (인터넷 연결 확인)'));document.head.appendChild(sc)})}
+async function ocrImage(file,onMsg){
+  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+  if(!ocrWorker){onMsg('한글 인식 자료를 내려받는 중… (처음 한 번만, 20초쯤)');ocrWorker=await Tesseract.createWorker(['kor','eng'],1,{logger:m=>{if(m.status==='recognizing text')onMsg(`글자 읽는 중… ${Math.round(m.progress*100)}%`)}});await ocrWorker.setParameters({tessedit_pageseg_mode:'6'})}
+  onMsg('글자 읽는 중…');
+  const {data:{text}}=await ocrWorker.recognize(file);
+  return text;
+}
+function nameSim(a,b){ // 글자 단위 편집 거리
+  const m=[...a],n=[...b],d=Array.from({length:m.length+1},(_,i)=>[i,...Array(n.length).fill(0)]);
+  for(let j=1;j<=n.length;j++)d[0][j]=j;
+  for(let i=1;i<=m.length;i++)for(let j=1;j<=n.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(m[i-1]===n[j-1]?0:1));
+  return d[m.length][n.length];
+}
+function parseReceipt(text){
+  const t=text.replace(/[ \t]+/g,' ');
+  const r={ok:false,items:[],warn:[]};
+  const nm=t.match(/예약\s*자\s*명\s*[:：]?\s*([가-힣]{2,5})/);r.rawName=nm?nm[1]:'';
+  if(r.rawName){
+    if(S.members.includes(r.rawName))r.member=r.rawName;
+    else{const best=S.members.map(m=>[m,nameSim(m,r.rawName)]).sort((a,b)=>a[1]-b[1])[0];if(best&&best[1]<=1){r.member=best[0];r.warn.push(`이름을 "${r.rawName}"(으)로 읽어서 ${best[0]}님으로 맞췄어요`)}else r.warn.push(`예약자 "${r.rawName}"은(는) 회원 명단에 없어요. 회원을 골라 주세요`)}
+  }else r.warn.push('예약자 이름을 찾지 못했어요. 회원을 골라 주세요');
+  if(!/하지석/.test(t))r.warn.push('하지석코트 예약인지 확인해 주세요 (글자에서 "하지석"을 못 찾았어요)');
+  const courts=[...t.matchAll(/(\d)\s*번\s*코\s*트/g)].map(m=>+m[1]);
+  const dates=[...t.matchAll(/예약\s*일\s*시\s*(20\d\d)\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})/g)].map(m=>`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`);
+  const times=[...t.matchAll(/(\d{1,2})\s*[:：]\s*\d{2}\s*[~\-–]\s*(\d{1,2})\s*[:：]\s*\d{2}/g)].map(m=>[+m[1],+m[2]]);
+  const n=Math.min(courts.length,dates.length,times.length);
+  let items=[];for(let i=0;i<n;i++){const [a,b]=times[i];if(b>a&&a>=6&&b<=22)items.push({date:dates[i],court:courts[i],start:a,end:b})}
+  items.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:x.court-y.court||x.start-y.start);
+  const merged=[];for(const it of items){const l=merged[merged.length-1];if(l&&l.date===it.date&&l.court===it.court&&l.end===it.start)l.end=it.end;else merged.push({...it})}
+  r.items=merged.map(x=>({date:x.date,court:x.court,start:x.start,hours:x.end-x.start}));
+  const tot=t.match(/결제\s*총\s*계\s*([\d,]+)/);r.total=tot?+tot[1].replace(/,/g,''):null;
+  const ord=t.match(/PJM\d{6,}/);r.order=ord?ord[0]:'';
+  r.ok=r.items.length>0;
+  if(!r.ok)r.warn.push('코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 보이게 캡처해 주세요');
+  return r;
+}
+async function receiptPicked(file){
+  const msg=t=>{const e=$('#ocrMsg');if(e)e.innerHTML=`<div class="msg ok">📷 ${esc(t)}</div>`};
+  try{
+    const text=await ocrImage(file,msg);
+    const r=parseReceipt(text);
+    if(!r.ok){const e=$('#ocrMsg');if(e)e.innerHTML=r.warn.map(w=>`<div class="msg err">⛔ ${esc(w)}</div>`).join('');return}
+    const member=r.member||draft.member;
+    const head=`캡처에서 읽었어요: ${r.rawName||'?'} · ${r.items.map(x=>`${fmtDate(x.date)} 코트${x.court} ${hh(x.start,x.hours)}시`).join(', ')}${r.total!=null?` · 결제 ${won(r.total)}`:''}`;
+    if(r.items.length===1&&r.items[0].hours<=2){
+      const it=r.items[0];openRes({member,date:it.date,court:it.court,start:it.start,hours:it.hours,ocr:{head,warn:r.warn,total:r.total}});
+    }else{
+      const parts=[];r.items.forEach(it=>{for(let s=it.start;s<it.start+it.hours;s+=2)parts.push({date:it.date,court:it.court,start:s,hours:Math.min(2,it.start+it.hours-s)})});
+      window._ocrParts={member,parts,warn:r.warn};
+      openDlg(`<h2>캡처에서 예약 ${parts.length}건을 읽었어요</h2><p class="muted small">${esc(head)}</p>${r.warn.map(w=>`<div class="msg warn">⚠️ ${esc(w)}</div>`).join('')}
+        <div class="list">${parts.map((x,i)=>`<div class="item"><div class="grow">${fmtDate(x.date)} 코트${x.court} ${hh(x.start,x.hours)}시 · ${esc(member)}</div><button class="btn sm" data-act="ocr-part" data-i="${i}">확인·저장</button></div>`).join('')}</div>
+        <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
+    }
+  }catch(e){const el=$('#ocrMsg');if(el)el.innerHTML=`<div class="msg err">⛔ ${esc(e.message||String(e))}</div>`}
+}
 function openRes(d){
   draft={status:'booked',court:2,start:18,hours:2,cancelledOn:today(),member:S.me,helped:'',...d};
   if(d&&d.helpedId)draft.helped=nameOf(d.helpedId);
   const C=S.settings.courts;
-  openDlg(`<h2>${draft.id?'예약 수정':'예약 결과 입력'}</h2><div class="form">
+  openDlg(`<h2>${draft.id?'예약 수정':'예약 결과 입력'}</h2>
+    ${draft.id?'':`<div class="btns" style="margin:0 0 6px"><label class="btn grow" style="text-align:center;cursor:pointer">📷 결제완료 캡처로 채우기<input type="file" accept="image/*" id="ocrFile" style="display:none"></label></div><div id="ocrMsg"></div>`}
+    ${draft.ocr?`<div class="msg ok">📷 ${esc(draft.ocr.head)}<br><span class="small">아래 내용이 맞는지 확인하고 저장하세요.</span></div>${draft.ocr.warn.map(w=>`<div class="msg warn">⚠️ ${esc(w)}</div>`).join('')}`:''}
+    <div class="form">
     <label>예약한 회원 <span class="muted small">(협회 사이트에 예약한 사람)</span></label><select data-f="member">${S.members.map(m=>`<option ${m===draft.member?'selected':''}>${esc(m)}</option>`).join('')}</select>
     <label>이용일</label><input type="date" data-f="date" value="${draft.date||today()}">
     <label>코트</label><select data-f="court">${Array.from({length:C},(_,i)=>`<option value="${i+1}" ${draft.court===i+1?'selected':''}>코트${i+1}</option>`).join('')}</select>
@@ -1166,12 +1227,14 @@ function updPreview(){
   else if(draft.helped)h+=`<div class="msg ok">🤝 ${esc(draft.member)}님이 ${esc(draft.helped)}님 대신 잡아 준 예약으로 표시돼요. 정산은 ${esc(draft.member)}님 이름으로 돼요</div>`;
   if(draft.date&&Array.from({length:draft.hours},(_,i)=>draft.start+i).some(x=>inJoint(draft,x)))h+=`<div class="msg ok">공동 사용 시간은 요금이 빠져요 (클럽끼리 따로 정산해요)</div>`;
   if(draft.status==='self_cancel')h+=`<div class="msg ${p?'warn':'ok'}">${p?'이용 3일 이내 본인 취소라 환불이 안 돼요':'이용 3일 전까지 취소라 환불돼요'}</div>`;
+  if(draft.ocr&&draft.ocr.total!=null&&draft.status==='booked'&&draft.ocr.total!==p)h+=`<div class="msg warn">⚠️ 캡처의 결제 금액(${won(draft.ocr.total)})과 앱 계산(${won(p)})이 달라요. 날짜·시간을 확인해 주세요</div>`;
   h+=`<div class="msg ok">정산 금액 <b>${won(p)}</b> (${draft.hours}시간${draft.status==='rain_cancel'?' · 우천 전액 환불':''})</div>`;
   $('#resPreview').innerHTML=h;
   $('#resSave').disabled=v.err.length>0;
 }
 dlg.addEventListener('input',e=>{if(e.target.dataset.f&&$('#resPreview'))updPreview()});
 dlg.addEventListener('change',e=>{
+  if(e.target.id==='ocrFile'&&e.target.files&&e.target.files[0]){receiptPicked(e.target.files[0]);return}
   if(e.target.dataset.f&&$('#resPreview'))updPreview();
   if(e.target.id==='sw_b'){['sw_to_l','sw_to'].forEach(id=>{const x=$('#'+id);if(x)x.style.display=e.target.value?'none':''})}
 });
@@ -1283,6 +1346,7 @@ document.addEventListener('click',async e=>{
       if(draft.alt&&draft.status==='booked')await noteAdmin(`🔄 ${draft.member}님: 배정(${draft.alt})은 못 잡고, ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court}를 예약했어요`).catch(()=>{});
       await refresh(true);closeDlg();toastUndo('저장했어요',lid);
     });break;
+    case 'ocr-part':{const o=window._ocrParts,x=o&&o.parts[+D.i];if(x)openRes({member:o.member,...x,ocr:{head:'캡처에서 읽은 예약',warn:o.warn,total:null}});break}
     case 'clubs':openClubs();break;
     case 'open-board':window.open(BOARD_URL,'_blank');break;
     case 'club-reset':if(confirm('코드를 바꾸면 예전 코드로는 입력할 수 없어요. 바꿀까요?'))guard(el,async()=>{await API.rpc('admin_reset_club_code',{p_id:+D.id});openClubs()});break;
