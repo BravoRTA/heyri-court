@@ -1187,6 +1187,22 @@ async function guard(btn,fn){
 const noteTo=(memberId,text)=>API.rest('POST','/notes',{to_member:memberId,text},'return=minimal');
 const noteAdmin=text=>API.rest('POST','/notes',{to_admin:true,text},'return=minimal');
 
+const BOARD_URL=new URL('board.html',location.href).href;
+async function openClubs(){
+  openDlg(`<h2>공동 현황판 · 클럽 코드</h2><div class="empty-note">불러오는 중…</div>`);
+  try{
+    const cs=await API.rest('GET','/clubs?select=id,name,code,active,sort&order=sort,id');
+    openDlg(`<h2>공동 현황판 · 클럽 코드</h2>
+    <p class="muted small">다른 클럽 총무님께 현황판 주소와 그 클럽 코드를 보내 주세요. 코드가 있으면 자기 클럽 예약만 적고 지울 수 있어요. 헤이리 예약은 앱 기록이 자동으로 보여요.</p>
+    <p class="small"><b>현황판 주소</b><br><a href="${BOARD_URL}" target="_blank">${BOARD_URL}</a></p>
+    <div class="list">${cs.map(c=>`<div class="item" style="${c.active?'':'opacity:.5'}"><div class="grow"><b>${esc(c.name)}</b> <span class="muted small">코드</span> <code style="font-size:16px">${esc(c.code)}</code></div>
+      <button class="btn sm" data-act="club-invite" data-name="${esc(c.name)}" data-code="${esc(c.code)}">안내 복사</button>
+      <button class="btn sm" data-act="club-reset" data-id="${c.id}">코드 바꾸기</button>
+      <button class="btn sm" data-act="club-toggle" data-id="${c.id}" data-name="${esc(c.name)}" data-on="${c.active?0:1}">${c.active?'끄기':'켜기'}</button></div>`).join('')}</div>
+    <div class="form" style="margin-top:10px"><label>클럽 추가</label><input id="club_new" maxlength="20" placeholder="클럽 이름"></div>
+    <div class="btns"><button class="btn" data-act="club-add">추가</button><button class="btn grow" data-act="settings">뒤로</button></div>`);
+  }catch(e){openDlg(`<h2>공동 현황판</h2><div class="msg err">${esc(errMsg(e))}</div><div class="btns"><button class="btn" data-act="settings">뒤로</button></div>`)}
+}
 let draft=null;
 /* 타 클럽·행사 칸 수정 (예약관리자) */
 function openBlk(id,hour){
@@ -1360,6 +1376,13 @@ document.addEventListener('click',async e=>{
       if(draft.alt&&draft.status==='booked')await noteAdmin(`🔄 ${draft.member}님: 배정(${draft.alt})은 못 잡고, ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court}를 예약했어요`).catch(()=>{});
       await refresh(true);closeDlg();toastUndo('저장했어요',lid);
     });break;
+    case 'clubs':openClubs();break;
+    case 'open-board':window.open(BOARD_URL,'_blank');break;
+    case 'club-reset':if(confirm('코드를 바꾸면 예전 코드로는 입력할 수 없어요. 바꿀까요?'))guard(el,async()=>{await API.rpc('admin_reset_club_code',{p_id:+D.id});openClubs()});break;
+    case 'club-toggle':guard(el,async()=>{await API.rpc('admin_save_club',{p_id:+D.id,p_name:D.name,p_active:D.on==='1'});openClubs()});break;
+    case 'club-add':guard(el,async()=>{const n=$('#club_new').value.trim();if(!n){toast('클럽 이름을 적어 주세요');return}await API.rpc('admin_save_club',{p_id:null,p_name:n,p_active:true});openClubs()});break;
+    case 'club-invite':{const t=`안녕하세요, 헤이리 클럽입니다 🎾\n하지석코트 예약현황을 한곳에서 보도록 공동 현황판을 만들었어요.\n\n▶ 현황판: ${BOARD_URL}\n▶ ${D.name} 클럽 코드: ${D.code}\n\n현황판 아래 "우리 클럽 예약 적기"에서 클럽을 고르고 코드를 넣으면, ${D.name} 예약을 직접 적고 지울 수 있어요. 헤이리 예약은 자동으로 보이고, 시간이 겹치면 저장이 안 돼서 중복 걱정이 없어요.\n"카톡용 글 복사"를 누르면 지금처럼 단톡방에 올릴 현황 글도 바로 만들어져요.\n코드는 ${D.name} 총무님만 써 주세요. 감사합니다!`;
+      (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('안내 글을 복사했어요')).catch(()=>prompt('아래 글을 복사하세요',t));break}
     case 'edit-blk':openBlk(D.id,+D.hour);break;
     case 'blk-to-res':guard(el,async()=>{
       const b=S.blocks.find(x=>x.id===D.id);if(!b)return;
@@ -1503,7 +1526,7 @@ function exportCsv(){
 function openSettings(){
   openDlg(`<h2>설정</h2>
   <div class="menu-list"><button class="btn primary" data-act="push-on">📲 푸시 알림 켜기</button><button class="btn" data-act="push-test">푸시 테스트</button><button class="btn" data-act="alarm-toggle">${Snd.on()?'🔔 알람 소리 켜짐':'🔕 알람 소리 꺼짐'}</button><button class="btn" data-act="alarm-test">🔊 알람 소리 테스트</button><button class="btn" data-act="test-alert">앱 안 알림 테스트</button>
-  <button class="btn" data-act="undo-list">↩️ 최근 작업 되돌리기</button><button class="btn" data-act="rates">💰 요금·운영 설정</button>${S.admin?'<button class="btn" data-act="members">👥 회원·가입 관리</button>':''}<button class="btn danger" data-act="logout">로그아웃</button></div>
+  <button class="btn" data-act="undo-list">↩️ 최근 작업 되돌리기</button><button class="btn" data-act="rates">💰 요금·운영 설정</button>${S.admin?'<button class="btn" data-act="members">👥 회원·가입 관리</button><button class="btn" data-act="clubs">🏟 공동 현황판 · 클럽 코드</button>':''}<button class="btn" data-act="open-board">🗓 4개 클럽 공동 현황판 보기</button><button class="btn danger" data-act="logout">로그아웃</button></div>
   <p id="alertMsg" role="status" aria-live="polite" style="font-weight:700;margin:8px 0"></p>
   <p class="muted small">"푸시 알림 켜기"를 누르면 앱을 닫아 둬도 예약 10분 전(06:50)과 새 알림이 폰으로 와요. 아이폰은 먼저 사파리 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 설치된 앱에서 켜 주세요.</p>
   <p class="muted small">앱이 열려 있을 때는 07:00 10분 전에 알람처럼 소리와 진동이 울려요(화면을 한 번 터치해 두면 소리가 나요). 앱을 닫아 둔 상태의 푸시 알림 소리는 폰의 알림음 설정을 따라요.</p>

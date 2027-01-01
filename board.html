@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>하지석코트 공동 예약현황</title>
+<meta name="theme-color" content="#2b7a4b">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#f3f7f1;--card:#fff;--ink:#17301f;--muted:#6b7c70;--line:#dfe8dc;--green:#2b7a4b;--lime:#d9f26b;--home:#dff1e5;--home-ink:#1c5a35;--err:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1712;--card:#18221b;--ink:#e6efe8;--muted:#93a597;--line:#2a372e;--home:#1f3a2a;--home-ink:#9fe0b6;--err:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding-bottom:40px}
+header{background:var(--green);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:18px}
+header p{margin:2px 0 0;font-size:12px;opacity:.85}
+main{max-width:760px;margin:0 auto;padding:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.card h2{margin:0 0 8px;font-size:16px}
+.days{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px}
+.day{flex:0 0 auto;min-width:58px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px 8px;text-align:center;font-size:13px;cursor:pointer}
+.day b{display:block;font-size:17px}
+.day.on{background:var(--green);color:#fff;border-color:var(--green)}
+.day.we b{color:#d14343}.day.on.we b{color:#fff}
+.day small{display:block;font-size:11px;opacity:.75}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--green);background:var(--card);color:var(--green);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;cursor:pointer}
+.btn.p{background:var(--green);color:#fff}
+.btn.s{padding:5px 9px;font-size:13px}
+.btn:disabled{opacity:.5}
+.scroll{overflow-x:auto}
+table.g{border-collapse:separate;border-spacing:3px;width:100%;min-width:330px;table-layout:fixed}
+table.g th{font-size:12px;color:var(--muted);font-weight:600}
+table.g td{height:38px;border-radius:8px;text-align:center;font-size:12px;line-height:1.15;padding:2px;word-break:keep-all;overflow:hidden}
+table.g td.h{color:var(--muted);font-size:11px;width:44px}
+td.empty{background:transparent;border:1px dashed var(--line)}
+td.empty.can{cursor:pointer}
+td.senior{background:var(--line);color:var(--muted)}
+td.home{background:var(--home);color:var(--home-ink);font-weight:600}
+td.club{color:#fff;font-weight:600}
+td.mine{outline:3px solid var(--lime);cursor:pointer}
+td.joint{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.25) 0 6px,transparent 6px 12px)}
+.legend{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;margin-top:8px}
+.legend span{padding:2px 8px;border-radius:999px;color:#fff}
+.legend .hm{background:var(--home);color:var(--home-ink)}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips label{display:flex;align-items:center;gap:4px;margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:14px}
+.chips input{width:auto}
+.msg{padding:8px 10px;border-radius:10px;font-size:13px;margin-top:8px}
+.msg.err{background:#fde8e6;color:var(--err)}.msg.ok{background:#e6f4ea;color:#1c5a35}
+.muted{color:var(--muted)}.small{font-size:12px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17301f;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
+</style>
+</head>
+<body>
+<header><h1>🎾 하지석코트 공동 예약현황</h1><p>세컨윈드 · 헤이리 · 현대 · 호로하 — 각 클럽이 자기 예약을 직접 적어요</p></header>
+<main>
+  <div class="card">
+    <div class="days" id="days"></div>
+    <div class="row" style="justify-content:space-between">
+      <div class="row"><button class="btn s" data-a="prev">◀ 이전 주</button><button class="btn s" data-a="next">다음 주 ▶</button></div>
+      <div class="row"><button class="btn s" data-a="hours" id="hoursBtn">전체 시간</button><button class="btn s" data-a="reload">새로고침</button></div>
+    </div>
+  </div>
+  <div class="card"><h2 id="dayTitle">불러오는 중…</h2><div class="scroll"><table class="g" id="grid"></table></div><div class="legend" id="legend"></div>
+    <p class="muted small" id="hint" style="margin:8px 0 0"></p></div>
+  <div class="card" id="clubBox"></div>
+  <div class="card"><h2>단톡방에 올리기</h2>
+    <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 7일치 현황을 단톡방 양식으로 만들어요.</p>
+    <button class="btn p" data-a="copy">📋 카톡용 글 복사</button>
+    <div id="copyOut"></div></div>
+</main>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script>
+(function(){
+'use strict';
+const CFG=window.HEYRI_CONFIG;
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const WD=['일','월','화','수','목','금','토'];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const wd=d=>new Date(d+'T00:00:00Z').getUTCDay();
+const kstToday=()=>{const d=new Date(Date.now()+9*3600e3);return d.toISOString().slice(0,10)};
+const LS='hjBoard.club';
+let me=null;try{me=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+const S={start:kstToday(),sel:kstToday(),data:null,allHours:false,holidays:[]};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)}
+async function rpc(fn,args){
+  let r;try{r=await fetch(`${CFG.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify(args||{})})}catch(e){throw new Error('네트워크에 연결할 수 없어요')}
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok)throw new Error((j&&(j.message||j.hint))||('오류 '+r.status));
+  return j;
+}
+async function load(){
+  try{
+    S.data=await rpc('board_get',{p_from:addDays(S.start,-1),p_to:addDays(S.start,14)});
+    if(S.start===kstToday()&&S.data.today&&S.data.today!==S.start){S.start=S.sel=S.data.today}
+    render();
+  }catch(e){$('#dayTitle').textContent='불러오지 못했어요: '+e.message}
+}
+const isOff=d=>wd(d)===0||wd(d)===6;
+function colorOf(name,id){
+  const c=(S.data.clubs||[]).find(x=>x.id===id||x.name===name);
+  return c&&c.color||'#a16207';
+}
+function dayItems(d){return (S.data.items||[]).filter(x=>x.date===d)}
+function mapOf(d){const m={};dayItems(d).forEach(x=>{for(let h=x.start;h<x.start+x.hours;h++)m[x.court+':'+h]=x});return m}
+function render(){
+  const D=S.data;if(!D)return;
+  // date strip
+  let h='';for(let i=0;i<14;i++){const d=addDays(S.start,i),n=dayItems(d).length;
+    h+=`<div class="day ${d===S.sel?'on':''} ${isOff(d)?'we':''}" data-d="${d}"><small>${+d.slice(5,7)}월</small><b>${+d.slice(8)}</b>${WD[wd(d)]}<small>${n?n+'건':'·'}</small></div>`}
+  $('#days').innerHTML=h;
+  // grid
+  const d=S.sel,m=mapOf(d),C=D.courts||6,sr=D.senior;
+  let hrs=isOff(d)?[7,8,9,10,11]:[17,18,19,20,21];
+  const used=Object.keys(m).map(k=>+k.split(':')[1]).filter(x=>!sr||true);
+  if(S.allHours)hrs=Array.from({length:16},(_,i)=>i+6);
+  else if(used.length){const lo=Math.min(...hrs,...used),hi=Math.max(...hrs,...used);hrs=Array.from({length:hi-lo+1},(_,i)=>lo+i)}
+  $('#hoursBtn').textContent=S.allHours?'주요 시간만':'전체 시간';
+  $('#dayTitle').textContent=`${+d.slice(5,7)}월 ${+d.slice(8)}일(${WD[wd(d)]}) 예약현황`;
+  let g=`<tr><th></th>${Array.from({length:C},(_,i)=>`<th>${i+1}번${sr===i+1?'<br><span class="small">시니어</span>':''}</th>`).join('')}</tr>`;
+  for(const hr of hrs){
+    g+=`<tr><td class="h">${pad(hr)}~${pad(hr+1)}</td>`;
+    for(let c=1;c<=C;c++){
+      const x=m[c+':'+hr];
+      if(!x){g+=sr===c?`<td class="senior">시니어</td>`:`<td class="empty ${me?'can':''}" data-c="${c}" data-h="${hr}"></td>`;continue}
+      if(x.type==='home'){g+=`<td class="home">헤이리</td>`;continue}
+      const mine=me&&x.club_id===me.club;
+      const tag=x.type==='joint'?'<br><span class="small">공동</span>':x.type==='monthly'?'<br><span class="small">월례</span>':'';
+      g+=`<td class="club ${x.type==='joint'?'joint':''} ${mine?'mine':''}" style="background:${colorOf(x.club,x.club_id)}" ${mine?`data-id="${x.id}"`:''} title="${esc(x.note||'')}">${esc(x.club)}${tag}</td>`;
+    }
+    g+='</tr>';
+  }
+  $('#grid').innerHTML=g;
+  $('#legend').innerHTML=`<span class="hm">헤이리</span>`+(D.clubs||[]).map(c=>`<span style="background:${c.color||'#a16207'}">${esc(c.name)}</span>`).join('')+`<span style="background:#a16207">타 클럽(미확인)</span>`;
+  const notes=dayItems(d).filter(x=>x.note).map(x=>`${x.club} ${x.court}번: ${x.note}`);
+  $('#hint').innerHTML=(notes.length?'📝 '+esc(notes.join(' · '))+'<br>':'')+(me?'빈 칸을 누르면 그 코트·시간으로 입력 칸이 채워지고, 우리 클럽 칸(연두 테두리)을 누르면 지울 수 있어요.':'');
+  renderClub();
+}
+function renderClub(){
+  const D=S.data,box=$('#clubBox');
+  if(!me){
+    box.innerHTML=`<h2>우리 클럽 예약 적기</h2><p class="muted small" style="margin:0">클럽 총무님은 예약관리자에게 받은 클럽 코드로 들어와 자기 클럽 예약만 적고 지울 수 있어요.</p>
+    <div class="two"><div><label>클럽</label><select id="cl">${(D.clubs||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+    <div><label>클럽 코드</label><input id="cc" autocomplete="off" autocapitalize="characters" placeholder="8자리"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn p" data-a="login">들어가기</button></div><div id="lmsg"></div>`;
+    return;
+  }
+  const C=D.courts||6,sr=D.senior,d=S.sel;
+  box.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(me.name)} 예약 적기</h2><button class="btn s" data-a="logout">나가기</button></div>
+    <div class="two"><div><label>날짜</label><input type="date" id="fd" value="${d}"></div>
+    <div><label>구분</label><select id="ft"><option value="club">예약</option><option value="joint">공동사용</option><option value="monthly">월례대회</option></select></div></div>
+    <label>코트 (여러 개 가능)</label><div class="chips" id="fc">${Array.from({length:C},(_,i)=>i+1).filter(c=>c!==sr).map(c=>`<label><input type="checkbox" value="${c}"> ${c}번</label>`).join('')}</div>
+    <div class="two"><div><label>시작</label><select id="fs">${Array.from({length:16},(_,i)=>i+6).map(h=>`<option value="${h}" ${h===(isOff(d)?8:18)?'selected':''}>${pad(h)}시</option>`).join('')}</select></div>
+    <div><label>끝</label><select id="fe">${Array.from({length:16},(_,i)=>i+7).map(h=>`<option value="${h}" ${h===(isOff(d)?10:20)?'selected':''}>${pad(h)}시</option>`).join('')}</select></div></div>
+    <label>메모 (선택)</label><input id="fn" maxlength="40" placeholder="예: 신년 모임">
+    <div class="row" style="margin-top:10px"><button class="btn p" data-a="add">저장</button></div><div id="fmsg"></div>
+    <p class="muted small">다른 클럽이나 헤이리 예약과 시간이 겹치면 저장되지 않아요. 헤이리가 "타 클럽"으로 미리 적어 둔 칸은 ${esc(me.name)} 예약으로 바뀌어요.</p>`;
+}
+function copyText(){
+  const D=S.data,C=D.courts||6,sr=D.senior,fmt=(a,b)=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}`;
+  const posted=['헤이리',...new Set((D.items||[]).filter(x=>x.club_id).map(x=>x.club))];
+  const out=[`[하지석 코트 예약현황]  올린 클럽: ${posted.join(', ')}`];
+  for(let i=0;i<7;i++){
+    const d=addDays(S.sel,i),items=dayItems(d);
+    const memo=[...new Set(items.filter(x=>x.note).map(x=>x.note))].join(' ');
+    out.push('',`▶ ${d.slice(5,7)}/${d.slice(8)}(${WD[wd(d)]})${memo?'  *메모: '+memo:''}`);
+    for(let c=1;c<=C;c++){
+      if(c===sr)continue;
+      const segs=items.filter(x=>x.court===c).sort((a,b)=>a.start-b.start);
+      // 같은 클럽이 이어지면 합치기
+      const merged=[];for(const x of segs){const l=merged[merged.length-1];if(l&&l.club===x.club&&l.type===x.type&&l.end===x.start)l.end=x.start+x.hours;else merged.push({club:x.club,type:x.type,s:x.start,end:x.start+x.hours})}
+      out.push(`${c}번 : ${merged.map(x=>`${fmt(x.s,x.end)} ${x.club}${x.type==='joint'?'(공동)':''}`).join(' / ')}`);
+    }
+  }
+  return out.join('\n');
+}
+document.addEventListener('click',async e=>{
+  const day=e.target.closest('.day');if(day){S.sel=day.dataset.d;render();return}
+  const cell=e.target.closest('td.empty.can');if(cell&&me){
+    $('#fd').value=S.sel;document.querySelectorAll('#fc input').forEach(i=>i.checked=i.value===cell.dataset.c);
+    const h=+cell.dataset.h;$('#fs').value=h;$('#fe').value=Math.min(22,h+2);$('#clubBox').scrollIntoView({behavior:'smooth'});return}
+  const mine=e.target.closest('td.mine');if(mine){
+    const x=(S.data.items||[]).find(i=>i.id===mine.dataset.id);if(!x)return;
+    if(!confirm(`${x.court}번 코트 ${pad(x.start)}~${pad(x.start+x.hours)}시 ${x.club} 예약을 지울까요?`))return;
+    try{await rpc('board_delete',{p_club:me.club,p_code:me.code,p_id:x.id});toast('지웠어요');load()}catch(err){toast(err.message)}return}
+  const a=e.target.closest('[data-a]');if(!a)return;
+  const act=a.dataset.a;
+  if(act==='prev'){S.start=addDays(S.start,-7);S.sel=S.start;load()}
+  if(act==='next'){S.start=addDays(S.start,7);S.sel=S.start;load()}
+  if(act==='reload')load();
+  if(act==='hours'){S.allHours=!S.allHours;render()}
+  if(act==='login'){
+    const club=+$('#cl').value,code=$('#cc').value.trim().toUpperCase();
+    try{const name=await rpc('board_check',{p_club:club,p_code:code});me={club,code,name};localStorage.setItem(LS,JSON.stringify(me));toast(name+'(으)로 들어왔어요');render()}
+    catch(err){$('#lmsg').innerHTML=`<div class="msg err">${esc(err.message)}</div>`}
+  }
+  if(act==='logout'){me=null;localStorage.removeItem(LS);render()}
+  if(act==='add'){
+    const courts=[...document.querySelectorAll('#fc input:checked')].map(i=>+i.value);
+    const s=+$('#fs').value,en=+$('#fe').value;
+    if(!courts.length){$('#fmsg').innerHTML='<div class="msg err">코트를 골라 주세요</div>';return}
+    if(en<=s){$('#fmsg').innerHTML='<div class="msg err">끝 시각이 시작보다 늦어야 해요</div>';return}
+    a.disabled=true;
+    try{const n=await rpc('board_add',{p_club:me.club,p_code:me.code,p_date:$('#fd').value,p_courts:courts,p_start:s,p_hours:en-s,p_type:$('#ft').value,p_note:$('#fn').value});
+      S.sel=$('#fd').value;toast(`${n}건 저장했어요`);await load();}
+    catch(err){$('#fmsg').innerHTML=`<div class="msg err">${esc(err.message)}</div>`}
+    finally{a.disabled=false}
+  }
+  if(act==='copy'){
+    const t=copyText();
+    $('#copyOut').innerHTML=`<textarea id="ct" readonly style="margin-top:8px">${esc(t)}</textarea>`;
+    try{await navigator.clipboard.writeText(t);toast('복사했어요. 단톡방에 붙여 넣으세요')}catch(err){$('#ct').select();toast('글을 길게 눌러 복사해 주세요')}
+  }
+});
+load();setInterval(()=>{if(document.visibilityState==='visible')load()},60000);
+})();
+</script>
+</body>
+</html>
