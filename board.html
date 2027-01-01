@@ -54,6 +54,9 @@ input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid var
 .muted{color:var(--muted)}.small{font-size:12px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17301f;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
+#ptext{height:130px;margin-top:6px}
+.pr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);margin:0;color:var(--ink);font-size:14px}
+.pr input{width:20px;height:20px;flex:none}.pr .g1{flex:1}.pr select{width:auto;font-size:14px;padding:5px}.pr.no{color:var(--muted)}
 textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
 </style>
 </head>
@@ -69,6 +72,7 @@ textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
   </div>
   <div class="card"><h2 id="dayTitle">불러오는 중…</h2><div class="scroll"><table class="g" id="grid"></table></div><div class="legend" id="legend"></div>
     <p class="muted small" id="hint" style="margin:8px 0 0"></p></div>
+  <div class="card" id="pasteBox" hidden></div>
   <div class="card" id="clubBox"></div>
   <div class="card"><h2>단톡방에 올리기</h2>
     <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 3일치 현황을 단톡방 양식으로 만들어요.</p>
@@ -77,6 +81,7 @@ textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
 </main>
 <div id="toast"></div>
 <script src="config.js"></script>
+<script src="status-parser.js"></script>
 <script>
 (function(){
 'use strict';
@@ -98,11 +103,11 @@ async function rpc(fn,args){
   if(!r.ok)throw new Error((j&&(j.message||j.hint))||('오류 '+r.status));
   return j;
 }
-async function load(){
+async function load(auto){
   try{
     S.data=await rpc('board_get',{p_from:addDays(S.start,-1),p_to:addDays(S.start,14)});
     if(S.start===kstToday()&&S.data.today&&S.data.today!==S.start){S.start=S.sel=S.data.today}
-    render();
+    render(auto);
   }catch(e){$('#dayTitle').textContent='불러오지 못했어요: '+e.message}
 }
 const isOff=d=>wd(d)===0||wd(d)===6;
@@ -114,7 +119,7 @@ const UNK='예약됨';
 const shown=x=>x.type==='home'?'헤이리':(!x.club_id&&(!x.club||x.club==='타 클럽')?UNK:x.club);
 function dayItems(d){return (S.data.items||[]).filter(x=>x.date===d)}
 function mapOf(d){const m={};dayItems(d).forEach(x=>{for(let h=x.start;h<x.start+x.hours;h++)m[x.court+':'+h]=x});return m}
-function render(){
+function render(auto){
   const D=S.data;if(!D)return;
   // date strip
   let h='';for(let i=0;i<14;i++){const d=addDays(S.start,i),n=dayItems(d).length;
@@ -145,12 +150,13 @@ function render(){
   $('#legend').innerHTML=`<span class="hm">헤이리</span>`+(D.clubs||[]).map(c=>`<span style="background:${c.color||'#a16207'}">${esc(c.name)}</span>`).join('')+`<span style="background:#a16207">예약됨 (클럽 미확인)</span>`;
   const notes=dayItems(d).filter(x=>x.note).map(x=>`${shown(x)} ${x.court}번: ${x.note}`);
   $('#hint').innerHTML=(notes.length?'📝 '+esc(notes.join(' · '))+'<br>':'')+(me?'빈 칸을 누르면 그 코트·시간으로 입력 칸이 채워지고, 우리 클럽 칸(연두 테두리)을 누르면 지울 수 있어요.':'');
-  renderClub();
+  if(!auto)renderClub(); // 자동 갱신 때는 적고 있던 칸을 지우지 않아요
+  renderPasteBox();
 }
 function renderClub(){
   const D=S.data,box=$('#clubBox');
   if(!me){
-    box.innerHTML=`<h2>우리 클럽 예약 적기</h2><p class="muted small" style="margin:0">클럽 총무님은 예약관리자에게 받은 클럽 코드로 들어와 자기 클럽 예약만 적고 지울 수 있어요.</p>
+    box.innerHTML=`<h2>우리 클럽 예약 적기</h2><p class="muted small" style="margin:0">클럽 총무님은 예약관리자에게 받은 클럽 코드로 들어와 자기 클럽 예약만 적고 지울 수 있어요. 들어오면 카톡 글을 붙여 넣어 한 번에 적을 수도 있어요.</p>
     <div class="two"><div><label>클럽</label><select id="cl">${(D.clubs||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
     <div><label>클럽 코드</label><input id="cc" autocomplete="off" autocapitalize="characters" placeholder="8자리"></div></div>
     <div class="row" style="margin-top:10px"><button class="btn p" data-a="login">들어가기</button></div><div id="lmsg"></div>`;
@@ -167,6 +173,88 @@ function renderClub(){
     <div class="row" style="margin-top:10px"><button class="btn p" data-a="add">저장</button></div><div id="fmsg"></div>
     <p class="muted small">다른 클럽이나 헤이리 예약과 시간이 겹치면 저장되지 않아요. 클럽이 확인되지 않은 "예약됨" 칸은 ${esc(me.name)} 예약으로 바뀌어요.</p>`;
 }
+/* --- 카톡 글 붙여넣기: 우리 클럽 예약만 골라서 저장 --- */
+let pasteFor=null,pasteRows=[],pasteSeq=0;
+const norm=t=>String(t||'').replace(/\s|테니스|클럽/g,'');
+const isClub=(label,name)=>!!norm(name)&&norm(label).startsWith(norm(name));
+function renderPasteBox(){
+  const box=$('#pasteBox'),k=me?me.club:null;
+  if(k===pasteFor&&box.innerHTML)return;
+  pasteFor=k;pasteRows=[];pasteSeq++;box.hidden=!me;
+  box.innerHTML=me?`<h2>카톡 글 붙여넣기</h2><p class="muted small" style="margin:0">단톡방 예약현황 글을 통째로 붙여 넣으면 ${esc(me.name)} 예약만 찾아 드려요. 여러 클럽이 섞인 글도 돼요.</p>
+    <textarea id="ptext" placeholder="▶ 01/09(토)&#10;2번 : 08-12 ${esc(me.name)}&#10;3번 : 16-18 ${esc(me.name)}"></textarea><div id="pprev"></div>`:'';
+}
+async function pastePreview(){
+  const text=$('#ptext').value,out=$('#pprev'),seq=++pasteSeq;pasteRows=[];
+  if(!text.trim()){out.innerHTML='';return}
+  const D=S.data,sr=D.senior,p=StatusParser.parse(text,{today:D.today,our:'헤이리',courts:D.courts||6});
+  const days=p.days.filter(d=>d.courts.length||d.ours.length);
+  if(!days.length){out.innerHTML='<div class="msg err">날짜별 코트 시간을 찾지 못했어요. "01/09(토)" 아래에 "2번 : 08-12" 모양이어야 해요.</div>';return}
+  /* 시간 뒤에 클럽 이름이 없는 칸이 누구 것인지: 우리 클럽 글이거나 다른 클럽 이름이 전혀 없을 때만 우리 것 */
+  const known=['헤이리',...D.clubs.map(c=>c.name)],mine=n=>isClub(n,me.name);
+  const senders=[...new Set([p.club,...p.posted].filter(n=>known.some(k=>isClub(n,k))))];
+  const labels=days.flatMap(d=>d.courts.flatMap(c=>c.ranges.map(r=>r[2]&&r[2].club).filter(Boolean)));
+  const othersIn=labels.some(l=>!mine(l))||days.some(d=>d.ours.length)||senders.some(n=>!mine(n));
+  const lo=days.map(d=>d.date).sort()[0],hi=days.map(d=>d.date).sort().slice(-1)[0];
+  let items=[];
+  try{for(let f=lo;f<=hi;f=addDays(f,31)){const e=addDays(f,30);items=items.concat((await rpc('board_get',{p_from:f,p_to:e<hi?e:hi})).items||[])}}
+  catch(err){if(seq===pasteSeq)out.innerHTML=`<div class="msg err">${esc(err.message)}</div>`;return}
+  if(seq!==pasteSeq)return;
+  const rows=[];let others=0;
+  for(const d of days){
+    others+=d.ours.length;
+    const far=d.date<addDays(D.today,-1)||d.date>addDays(D.today,45);
+    for(const c of d.courts){
+      if(c.court===sr)continue;
+      for(const [a,b,m] of c.ranges){
+        const named=(m&&m.club)||(senders.length===1&&!mine(senders[0])?senders[0]:'');
+        if(named&&!mine(named)){others++;continue}
+        const unsure=!named&&othersIn;
+        const type=(m&&m.joint)||d.joint?'joint':(d.type==='monthly'&&(!othersIn||mine(d.note))?'monthly':'club');
+        const state=h=>{
+          if(far)return '입력할 수 있는 날짜가 아니에요';
+          const x=items.find(i=>i.date===d.date&&i.court===c.court&&h>=i.start&&h<i.start+i.hours);
+          if(!x)return '';
+          if(x.type==='home')return '헤이리 예약과 겹쳐요';
+          if(x.club_id===me.club)return '이미 적혀 있어요';
+          if(x.club_id||D.clubs.some(k=>k.id!==me.club&&isClub(x.club,k.name)))return `${x.club} 예약과 겹쳐요`;
+          return '';
+        };
+        for(let h=a;h<b;){const w=state(h);let e=h+1;while(e<b&&state(e)===w)e++;
+          rows.push({date:d.date,court:c.court,start:h,hours:e-h,type,why:w,unsure,note:othersIn?'':(d.note||'').slice(0,40)});h=e}
+      }
+    }
+  }
+  /* 같은 칸이 두 번 나오면(카톡 글 여러 개) 한 번만 */
+  const seen=new Set();
+  pasteRows=rows.filter(r=>{const k=[r.date,r.court,r.start,r.hours].join();if(seen.has(k))return false;seen.add(k);return true})
+    .sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:x.court-y.court||x.start-y.start);
+  const T={club:'예약',joint:'공동사용',monthly:'월례대회'};let last='';
+  const ok=pasteRows.filter(r=>!r.why),uns=ok.some(r=>r.unsure);
+  out.innerHTML=(pasteRows.length?'':`<div class="msg err">이 글에서 ${esc(me.name)} 예약을 찾지 못했어요. 시간 뒤에 클럽 이름이 있는지 봐 주세요.</div>`)+
+    pasteRows.map((r,i)=>{
+      const hd=r.date!==last?`<div style="margin-top:10px"><b>${+r.date.slice(5,7)}/${+r.date.slice(8)}(${WD[wd(r.date)]})</b></div>`:'';last=r.date;
+      const t=`${r.court}번 ${pad(r.start)}~${pad(r.start+r.hours)}시`;
+      return hd+(r.why?`<div class="pr no"><span class="g1">${t}</span><span class="small">${esc(r.why)}</span></div>`
+        :`<div class="pr"><input type="checkbox" id="pr${i}" data-i="${i}" ${r.unsure?'':'checked'}><label class="g1" for="pr${i}" style="margin:0;font-size:14px;color:inherit">${t}${r.unsure?' <span class="muted small">클럽 이름 없음</span>':''}</label><select data-t="${i}" aria-label="구분">${Object.keys(T).map(k=>`<option value="${k}" ${k===r.type?'selected':''}>${T[k]}</option>`).join('')}</select></div>`)}).join('')+
+    (uns?`<p class="muted small">클럽 이름이 없는 칸은 체크를 빼 두었어요. ${esc(me.name)} 예약이면 체크해 주세요.</p>`:'')+
+    (others?`<p class="muted small">다른 클럽 예약 ${others}건은 저장하지 않아요. 그 클럽이 직접 적어요.</p>`:'')+
+    (p.bad.length?`<div class="msg err">읽지 못한 줄이 있어요: ${esc([...new Set(p.bad)].join(' · '))}</div>`:'')+
+    (ok.length?'<div class="row" style="margin-top:10px"><button class="btn p" data-a="psave">체크한 예약 저장</button></div>':'');
+}
+async function pasteSave(btn){
+  const pick=[...document.querySelectorAll('#pprev input:checked')].map(i=>({...pasteRows[+i.dataset.i],type:$(`#pprev [data-t="${i.dataset.i}"]`).value}));
+  if(!pick.length){toast('저장할 예약을 체크해 주세요');return}
+  btn.disabled=true;const box=$('#pprev'),fail=[];let n=0;pasteSeq++;
+  for(const r of pick){
+    try{n+=await rpc('board_add',{p_club:me.club,p_code:me.code,p_date:r.date,p_courts:[r.court],p_start:r.start,p_hours:r.hours,p_type:r.type,p_note:r.note})}
+    catch(err){fail.push(`${+r.date.slice(5,7)}/${+r.date.slice(8)} ${r.court}번: ${err.message}`)}
+  }
+  if(n){$('#ptext').value='';const d=pick[0].date;if(d<S.start||d>addDays(S.start,13))S.start=d<S.data.today?S.data.today:d;S.sel=d;pasteRows=[]}
+  box.innerHTML=(n?`<div class="msg ok">${n}건 저장했어요</div>`:'')+(fail.length?`<div class="msg err">저장하지 못했어요<br>${fail.map(esc).join('<br>')}</div>`:'');
+  await load();
+}
+document.addEventListener('input',e=>{if(e.target.id==='ptext'){clearTimeout(pastePreview.t);pastePreview.t=setTimeout(pastePreview,250)}});
 function copyText(){
   const D=S.data,C=D.courts||6,sr=D.senior,fmt=(a,b)=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}`;
   const posted=['헤이리',...new Set((D.items||[]).filter(x=>x.club_id).map(x=>x.club))];
@@ -217,13 +305,14 @@ document.addEventListener('click',async e=>{
     catch(err){$('#fmsg').innerHTML=`<div class="msg err">${esc(err.message)}</div>`}
     finally{a.disabled=false}
   }
+  if(act==='psave')pasteSave(a);
   if(act==='copy'){
     const t=copyText();
     $('#copyOut').innerHTML=`<textarea id="ct" readonly style="margin-top:8px">${esc(t)}</textarea>`;
     try{await navigator.clipboard.writeText(t);toast('복사했어요. 단톡방에 붙여 넣으세요')}catch(err){$('#ct').select();toast('글을 길게 눌러 복사해 주세요')}
   }
 });
-load();setInterval(()=>{if(document.visibilityState==='visible')load()},60000);
+load();setInterval(()=>{if(document.visibilityState==='visible')load(true)},60000);
 })();
 </script>
 </body>
