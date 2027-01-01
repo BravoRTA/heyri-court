@@ -159,7 +159,7 @@ function render(auto){
   if(!auto)renderClub(); // 자동 갱신 때는 적고 있던 칸을 지우지 않아요
   renderPasteBox();
 }
-/* --- 캡처 이미지 읽기 (폰 안에서 글자 인식, 사진을 밖으로 보내지 않음) --- */
+/* --- 이미지 읽기 (폰 안에서 글자 인식, 사진을 밖으로 보내지 않음) --- */
 let ocrW=null;
 function loadTess(){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>no(new Error('글자 인식 도구를 불러오지 못했어요 (인터넷 연결 확인)'));document.head.appendChild(sc)})}
 function imsg(t,err){const e=$('#imsg');if(e)e.innerHTML=t?`<div class="msg ${err?'err':'ok'}" style="margin-top:8px">${esc(t)}</div>`:''}
@@ -185,14 +185,14 @@ async function imagePicked(file){
     const text=await readImage(file);
     if(/예약\s*자\s*명|예약\s*결제|결제\s*총\s*계/.test(text)){
       const it=receiptItems(text);
-      if(!it.length){imsg('결제 화면에서 코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 보이게 캡처해 주세요',true);return}
+      if(!it.length){imsg('결제 화면에서 코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 나온 이미지를 골라 주세요',true);return}
       const x=it[0];S.sel=x.date;if(x.date<S.start||x.date>addDays(S.start,13))S.start=x.date<S.data.today?S.data.today:x.date;render();
       $('#fd').value=x.date;document.querySelectorAll('#fc input').forEach(i=>i.checked=+i.value===x.court);$('#fs').value=x.s;$('#fe').value=x.e;
       imsg(`📷 결제 화면에서 읽었어요: ${+x.date.slice(5,7)}/${+x.date.slice(8)} ${x.court}번 코트 ${pad(x.s)}~${pad(x.e)}시${it.length>1?` 외 ${it.length-1}건(하나씩 저장해 주세요)`:''}. 아래 입력 칸을 확인하고 "저장"을 누르세요.`);
       $('#clubBox').scrollIntoView({behavior:'smooth',block:'start'});
     }else{
       const p=$('#pasteBox');p.hidden=false;$('#ptext').value=text;
-      imsg('📷 캡처 글자를 "카톡 글 붙여넣기" 칸에 넣었어요. 읽은 내용을 확인하고 저장하세요. 잘못 읽은 글자는 칸에서 직접 고칠 수 있어요.');
+      imsg('📷 이미지에서 읽은 글자를 "카톡 글 붙여넣기" 칸에 넣었어요. 읽은 내용을 확인하고 저장하세요. 잘못 읽은 글자는 칸에서 직접 고칠 수 있어요.');
       p.scrollIntoView({behavior:'smooth',block:'start'});pastePreview();
     }
   }catch(err){imsg(err.message||String(err),true)}
@@ -203,9 +203,9 @@ function renderMeBar(){
   if(!me){b.hidden=true;b.innerHTML='';b.classList.remove('mebar');$('#clubBox').dataset.who='';return}
   b.hidden=false;b.classList.add('mebar');
   b.innerHTML=`<div style="font-weight:700;margin-bottom:8px">✅ ${esc(me.name)} 총무로 들어와 있어요</div>
-    <div class="row"><button class="btn s" data-a="go-add">＋ 예약 적기</button><button class="btn s" data-a="go-paste">📋 카톡 글 붙여넣기</button><label class="btn s" style="cursor:pointer">📷 캡처로 적기<input type="file" accept="image/*" id="bimg" style="display:none"></label><button class="btn s" data-a="go-hist">↩ 되돌리기</button><button class="btn s o" data-a="logout">나가기</button></div>
+    <div class="row"><button class="btn s" data-a="go-add">＋ 예약 적기</button><button class="btn s" data-a="go-paste">📋 카톡 글 붙여넣기</button><label class="btn s" style="cursor:pointer">📷 이미지로 적기<input type="file" accept="image/*" id="bimg" style="display:none"></label><button class="btn s" data-a="go-hist">↩ 되돌리기</button><button class="btn s o" data-a="logout">나가기</button></div>
     <div id="imsg"></div>
-    <div class="small" style="margin-top:6px;opacity:.9">캡처: 협회 사이트 결제완료 화면이나 단톡방 예약현황 글 캡처를 고르면 글자를 읽어 입력 칸을 채워요.<br>표에서 빈 칸을 누르면 바로 입력, 우리 클럽 칸을 누르면 고치거나 지울 수 있어요.</div>`;
+    <div class="small" style="margin-top:6px;opacity:.9">이미지: 협회 사이트 결제완료 화면이나 단톡방 예약현황 글 이미지를 고르면 글자를 읽어 입력 칸을 채워요.<br>표에서 빈 칸을 누르면 바로 입력, 우리 클럽 칸을 누르면 고치거나 지울 수 있어요.</div>`;
 }
 function renderClub(){
   renderMeBar();

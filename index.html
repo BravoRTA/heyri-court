@@ -1132,7 +1132,7 @@ function openBlk(id,hour){
   <div class="btns"><button class="btn primary grow" data-act="blk-save" data-id="${b.id}">저장</button><button class="btn danger" data-act="blk-del" data-id="${b.id}">삭제</button><button class="btn" data-act="close">닫기</button></div>`);
 }
 function proxyTxt(r){return r.helpedId?` · 🤝 ${esc(nameOf(r.helpedId))}님 대신 잡아 줌`:''}
-/* ---- 결제완료 캡처 읽기 (기기 안에서 글자 인식, 외부로 사진을 보내지 않음) ---- */
+/* ---- 결제완료 이미지 읽기 (기기 안에서 글자 인식, 외부로 사진을 보내지 않음) ---- */
 let ocrWorker=null;
 function loadScript(src){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error('글자 인식 도구를 불러오지 못했어요 (인터넷 연결 확인)'));document.head.appendChild(sc)})}
 async function ocrImage(file,onMsg){
@@ -1168,7 +1168,7 @@ function parseReceipt(text){
   const tot=t.match(/결제\s*총\s*계\s*([\d,]+)/);r.total=tot?+tot[1].replace(/,/g,''):null;
   const ord=t.match(/PJM\d{6,}/);r.order=ord?ord[0]:'';
   r.ok=r.items.length>0;
-  if(!r.ok)r.warn.push('코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 보이게 캡처해 주세요');
+  if(!r.ok)r.warn.push('코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 나온 이미지를 골라 주세요');
   return r;
 }
 async function receiptPicked(file){
@@ -1178,13 +1178,13 @@ async function receiptPicked(file){
     const r=parseReceipt(text);
     if(!r.ok){const e=$('#ocrMsg');if(e)e.innerHTML=r.warn.map(w=>`<div class="msg err">⛔ ${esc(w)}</div>`).join('');return}
     const member=r.member||draft.member;
-    const head=`캡처에서 읽었어요: ${r.rawName||'?'} · ${r.items.map(x=>`${fmtDate(x.date)} 코트${x.court} ${hh(x.start,x.hours)}시`).join(', ')}${r.total!=null?` · 결제 ${won(r.total)}`:''}`;
+    const head=`이미지에서 읽었어요: ${r.rawName||'?'} · ${r.items.map(x=>`${fmtDate(x.date)} 코트${x.court} ${hh(x.start,x.hours)}시`).join(', ')}${r.total!=null?` · 결제 ${won(r.total)}`:''}`;
     if(r.items.length===1&&r.items[0].hours<=2){
       const it=r.items[0];openRes({member,date:it.date,court:it.court,start:it.start,hours:it.hours,ocr:{head,warn:r.warn,total:r.total}});
     }else{
       const parts=[];r.items.forEach(it=>{for(let s=it.start;s<it.start+it.hours;s+=2)parts.push({date:it.date,court:it.court,start:s,hours:Math.min(2,it.start+it.hours-s)})});
       window._ocrParts={member,parts,warn:r.warn};
-      openDlg(`<h2>캡처에서 예약 ${parts.length}건을 읽었어요</h2><p class="muted small">${esc(head)}</p>${r.warn.map(w=>`<div class="msg warn">⚠️ ${esc(w)}</div>`).join('')}
+      openDlg(`<h2>이미지에서 예약 ${parts.length}건을 읽었어요</h2><p class="muted small">${esc(head)}</p>${r.warn.map(w=>`<div class="msg warn">⚠️ ${esc(w)}</div>`).join('')}
         <div class="list">${parts.map((x,i)=>`<div class="item"><div class="grow">${fmtDate(x.date)} 코트${x.court} ${hh(x.start,x.hours)}시 · ${esc(member)}</div><button class="btn sm" data-act="ocr-part" data-i="${i}">확인·저장</button></div>`).join('')}</div>
         <div class="btns"><button class="btn grow" data-act="close">닫기</button></div>`);
     }
@@ -1195,7 +1195,7 @@ function openRes(d){
   if(d&&d.helpedId)draft.helped=nameOf(d.helpedId);
   const C=S.settings.courts;
   openDlg(`<h2>${draft.id?'예약 수정':'예약 결과 입력'}</h2>
-    ${draft.id?'':`<div class="btns" style="margin:0 0 6px"><label class="btn grow" style="text-align:center;cursor:pointer">📷 결제완료 캡처로 채우기<input type="file" accept="image/*" id="ocrFile" style="display:none"></label></div><div id="ocrMsg"></div>`}
+    ${draft.id?'':`<div class="btns" style="margin:0 0 6px"><label class="btn grow" style="text-align:center;cursor:pointer">📷 결제완료 이미지로 채우기<input type="file" accept="image/*" id="ocrFile" style="display:none"></label></div><div id="ocrMsg"></div>`}
     ${draft.ocr?`<div class="msg ok">📷 ${esc(draft.ocr.head)}<br><span class="small">아래 내용이 맞는지 확인하고 저장하세요.</span></div>${draft.ocr.warn.map(w=>`<div class="msg warn">⚠️ ${esc(w)}</div>`).join('')}`:''}
     <div class="form">
     <label>예약한 회원 <span class="muted small">(협회 사이트에 예약한 사람)</span></label><select data-f="member">${S.members.map(m=>`<option ${m===draft.member?'selected':''}>${esc(m)}</option>`).join('')}</select>
@@ -1227,7 +1227,7 @@ function updPreview(){
   else if(draft.helped)h+=`<div class="msg ok">🤝 ${esc(draft.member)}님이 ${esc(draft.helped)}님 대신 잡아 준 예약으로 표시돼요. 정산은 ${esc(draft.member)}님 이름으로 돼요</div>`;
   if(draft.date&&Array.from({length:draft.hours},(_,i)=>draft.start+i).some(x=>inJoint(draft,x)))h+=`<div class="msg ok">공동 사용 시간은 요금이 빠져요 (클럽끼리 따로 정산해요)</div>`;
   if(draft.status==='self_cancel')h+=`<div class="msg ${p?'warn':'ok'}">${p?'이용 3일 이내 본인 취소라 환불이 안 돼요':'이용 3일 전까지 취소라 환불돼요'}</div>`;
-  if(draft.ocr&&draft.ocr.total!=null&&draft.status==='booked'&&draft.ocr.total!==p)h+=`<div class="msg warn">⚠️ 캡처의 결제 금액(${won(draft.ocr.total)})과 앱 계산(${won(p)})이 달라요. 날짜·시간을 확인해 주세요</div>`;
+  if(draft.ocr&&draft.ocr.total!=null&&draft.status==='booked'&&draft.ocr.total!==p)h+=`<div class="msg warn">⚠️ 이미지의 결제 금액(${won(draft.ocr.total)})과 앱 계산(${won(p)})이 달라요. 날짜·시간을 확인해 주세요</div>`;
   h+=`<div class="msg ok">정산 금액 <b>${won(p)}</b> (${draft.hours}시간${draft.status==='rain_cancel'?' · 우천 전액 환불':''})</div>`;
   $('#resPreview').innerHTML=h;
   $('#resSave').disabled=v.err.length>0;
@@ -1346,7 +1346,7 @@ document.addEventListener('click',async e=>{
       if(draft.alt&&draft.status==='booked')await noteAdmin(`🔄 ${draft.member}님: 배정(${draft.alt})은 못 잡고, ${fmtDate(draft.date)} ${hh(draft.start,draft.hours)}시 코트${draft.court}를 예약했어요`).catch(()=>{});
       await refresh(true);closeDlg();toastUndo('저장했어요',lid);
     });break;
-    case 'ocr-part':{const o=window._ocrParts,x=o&&o.parts[+D.i];if(x)openRes({member:o.member,...x,ocr:{head:'캡처에서 읽은 예약',warn:o.warn,total:null}});break}
+    case 'ocr-part':{const o=window._ocrParts,x=o&&o.parts[+D.i];if(x)openRes({member:o.member,...x,ocr:{head:'이미지에서 읽은 예약',warn:o.warn,total:null}});break}
     case 'clubs':openClubs();break;
     case 'open-board':window.open(BOARD_URL,'_blank');break;
     case 'club-reset':if(confirm('코드를 바꾸면 예전 코드로는 입력할 수 없어요. 바꿀까요?'))guard(el,async()=>{await API.rpc('admin_reset_club_code',{p_id:+D.id});openClubs()});break;
