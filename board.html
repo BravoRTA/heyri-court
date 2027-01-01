@@ -71,7 +71,7 @@ textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
     <p class="muted small" id="hint" style="margin:8px 0 0"></p></div>
   <div class="card" id="clubBox"></div>
   <div class="card"><h2>단톡방에 올리기</h2>
-    <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 7일치 현황을 단톡방 양식으로 만들어요.</p>
+    <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 3일치 현황을 단톡방 양식으로 만들어요.</p>
     <button class="btn p" data-a="copy">📋 카톡용 글 복사</button>
     <div id="copyOut"></div></div>
 </main>
@@ -171,7 +171,7 @@ function copyText(){
   const D=S.data,C=D.courts||6,sr=D.senior,fmt=(a,b)=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}`;
   const posted=['헤이리',...new Set((D.items||[]).filter(x=>x.club_id).map(x=>x.club))];
   const out=[`[하지석 코트 예약현황]  올린 클럽: ${posted.join(', ')}`];
-  for(let i=0;i<7;i++){
+  for(let i=0;i<3;i++){
     const d=addDays(S.sel,i),items=dayItems(d);
     const memo=[...new Set(items.filter(x=>x.note).map(x=>x.note))].join(' ');
     out.push('',`▶ ${d.slice(5,7)}/${d.slice(8)}(${WD[wd(d)]})${memo?'  *메모: '+memo:''}`);
