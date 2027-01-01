@@ -940,6 +940,7 @@ function parseStatus(text){
         const joint=/공동/.test(restTxt);
         const club=restTxt.replace(/\(?\s*공동\s*(사용)?\s*\)?/g,'').replace(/[()（）]/g,'').trim();
         if(club&&club===ourClub()){cur.ours.push({court,a,b});continue}
+        if(/^(예약됨|예약|미확인|클럽\s*미확인|타\s*클럽)$/.test(club)){ranges.push(joint?[a,b,{club:'',joint}]:[a,b]);continue}
         ranges.push(club||joint?[a,b,{club,joint}]:[a,b]);
       }
       if(ranges.length)cur.courts.push({court,ranges});
