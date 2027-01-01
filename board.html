@@ -159,13 +159,53 @@ function render(auto){
   if(!auto)renderClub(); // 자동 갱신 때는 적고 있던 칸을 지우지 않아요
   renderPasteBox();
 }
+/* --- 캡처 이미지 읽기 (폰 안에서 글자 인식, 사진을 밖으로 보내지 않음) --- */
+let ocrW=null;
+function loadTess(){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=ok;sc.onerror=()=>no(new Error('글자 인식 도구를 불러오지 못했어요 (인터넷 연결 확인)'));document.head.appendChild(sc)})}
+function imsg(t,err){const e=$('#imsg');if(e)e.innerHTML=t?`<div class="msg ${err?'err':'ok'}" style="margin-top:8px">${esc(t)}</div>`:''}
+async function readImage(file){
+  await loadTess();
+  if(!ocrW){imsg('📷 한글 인식 자료를 내려받는 중… (처음 한 번만, 20초쯤)');ocrW=await Tesseract.createWorker(['kor','eng'],1,{logger:m=>{if(m.status==='recognizing text')imsg(`📷 글자 읽는 중… ${Math.round(m.progress*100)}%`)}});await ocrW.setParameters({tessedit_pageseg_mode:'6'})}
+  imsg('📷 글자 읽는 중…');
+  return (await ocrW.recognize(file)).data.text;
+}
+function receiptItems(text){
+  const t=text.replace(/[ \t]+/g,' ');
+  const courts=[...t.matchAll(/(\d)\s*번\s*코\s*트/g)].map(m=>+m[1]);
+  const dates=[...t.matchAll(/예약\s*일\s*시\s*(20\d\d)\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})/g)].map(m=>`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`);
+  const times=[...t.matchAll(/(\d{1,2})\s*[:：]\s*\d{2}\s*[~\-–]\s*(\d{1,2})\s*[:：]\s*\d{2}/g)].map(m=>[+m[1],+m[2]]);
+  const n=Math.min(courts.length,dates.length,times.length),it=[];
+  for(let i=0;i<n;i++){const [a,b]=times[i];if(b>a&&a>=6&&b<=22)it.push({date:dates[i],court:courts[i],s:a,e:b})}
+  it.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:x.court-y.court||x.s-y.s);
+  const m=[];for(const x of it){const l=m[m.length-1];if(l&&l.date===x.date&&l.court===x.court&&l.e===x.s)l.e=x.e;else m.push({...x})}
+  return m;
+}
+async function imagePicked(file){
+  try{
+    const text=await readImage(file);
+    if(/예약\s*자\s*명|예약\s*결제|결제\s*총\s*계/.test(text)){
+      const it=receiptItems(text);
+      if(!it.length){imsg('결제 화면에서 코트·날짜·시간을 읽지 못했어요. 결제완료 화면 전체가 보이게 캡처해 주세요',true);return}
+      const x=it[0];S.sel=x.date;if(x.date<S.start||x.date>addDays(S.start,13))S.start=x.date<S.data.today?S.data.today:x.date;render();
+      $('#fd').value=x.date;document.querySelectorAll('#fc input').forEach(i=>i.checked=+i.value===x.court);$('#fs').value=x.s;$('#fe').value=x.e;
+      imsg(`📷 결제 화면에서 읽었어요: ${+x.date.slice(5,7)}/${+x.date.slice(8)} ${x.court}번 코트 ${pad(x.s)}~${pad(x.e)}시${it.length>1?` 외 ${it.length-1}건(하나씩 저장해 주세요)`:''}. 아래 입력 칸을 확인하고 "저장"을 누르세요.`);
+      $('#clubBox').scrollIntoView({behavior:'smooth',block:'start'});
+    }else{
+      const p=$('#pasteBox');p.hidden=false;$('#ptext').value=text;
+      imsg('📷 캡처 글자를 "카톡 글 붙여넣기" 칸에 넣었어요. 읽은 내용을 확인하고 저장하세요. 잘못 읽은 글자는 칸에서 직접 고칠 수 있어요.');
+      p.scrollIntoView({behavior:'smooth',block:'start'});pastePreview();
+    }
+  }catch(err){imsg(err.message||String(err),true)}
+}
+document.addEventListener('change',e=>{if(e.target.id==='bimg'&&e.target.files&&e.target.files[0]){imagePicked(e.target.files[0]);e.target.value=''}});
 function renderMeBar(){
   const b=$('#meBar');
   if(!me){b.hidden=true;b.innerHTML='';b.classList.remove('mebar');$('#clubBox').dataset.who='';return}
   b.hidden=false;b.classList.add('mebar');
   b.innerHTML=`<div style="font-weight:700;margin-bottom:8px">✅ ${esc(me.name)} 총무로 들어와 있어요</div>
-    <div class="row"><button class="btn s" data-a="go-add">＋ 예약 적기</button><button class="btn s" data-a="go-paste">📋 카톡 글 붙여넣기</button><button class="btn s" data-a="go-hist">↩ 되돌리기</button><button class="btn s o" data-a="logout">나가기</button></div>
-    <div class="small" style="margin-top:6px;opacity:.9">표에서 빈 칸을 누르면 바로 입력, 우리 클럽 칸을 누르면 고치거나 지울 수 있어요.</div>`;
+    <div class="row"><button class="btn s" data-a="go-add">＋ 예약 적기</button><button class="btn s" data-a="go-paste">📋 카톡 글 붙여넣기</button><label class="btn s" style="cursor:pointer">📷 캡처로 적기<input type="file" accept="image/*" id="bimg" style="display:none"></label><button class="btn s" data-a="go-hist">↩ 되돌리기</button><button class="btn s o" data-a="logout">나가기</button></div>
+    <div id="imsg"></div>
+    <div class="small" style="margin-top:6px;opacity:.9">캡처: 협회 사이트 결제완료 화면이나 단톡방 예약현황 글 캡처를 고르면 글자를 읽어 입력 칸을 채워요.<br>표에서 빈 칸을 누르면 바로 입력, 우리 클럽 칸을 누르면 고치거나 지울 수 있어요.</div>`;
 }
 function renderClub(){
   renderMeBar();
