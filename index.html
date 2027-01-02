@@ -210,6 +210,17 @@ dialog h2{margin:0 0 12px;font-size:18px}
 table.sheet th.ctr,table.sheet td.ctr{text-align:center;white-space:nowrap}
 table.sheet{min-width:640px}table.sheet th[scope=row]{white-space:nowrap;background:var(--bg)}
 table.sheet .sc{margin:2px 0}
+.sh-sec{font-weight:800;font-size:16px;margin:4px 0 8px}
+table.sheet2{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}table.sheet2 th.tm{width:62px}
+.wegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-bottom:10px}.wecard{border:1px solid #dfe5e0;border-radius:12px;padding:8px 4px 2px;background:#fff}.wecard .dn{font-weight:800;font-size:16px;text-align:center}table.sheet2 th,table.sheet2 td{text-align:center;border:none;padding:8px 6px;border-radius:10px;font-weight:700}
+table.sheet2 .dayh{font-size:16px}table.sheet2 .bk,.wdcard .bk,.wecard .bk{display:block;font-weight:400;font-size:12px;color:var(--muted,#5d6b62)}table.sheet2 th.tm{color:#24573a;white-space:nowrap}
+.cchip{display:inline-block;color:#fff;font-size:12px;font-weight:700;padding:2px 9px;border-radius:11px}
+.pairtag{display:table;margin:4px auto 0;background:#fff3c4;color:#8a6300;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px}
+.wdgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:6px}
+@media(max-width:560px){.wdgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.wdcard{border:1px solid #dfe5e0;border-radius:12px;padding:8px 6px;text-align:center;background:#fff}.wdcard.empty{background:#eef1ee}
+.wdcard .dn{font-weight:800;font-size:16px}.wslot{border-radius:10px;padding:6px 4px;margin-top:6px;font-weight:700}.wslot .tm{font-size:12px;color:#5d6b62;margin:3px 0}
+
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* 접근성 */
 :focus-visible{outline:3px solid #ffb300;outline-offset:2px;border-radius:6px}
@@ -623,45 +634,88 @@ function sheetModel(){
   });
   return {cols,keys};
 }
+const PLAY_ORDER=[1,2,3,4,5,6,0];
+const COURT_COL={2:['#2f7d4f','#e6f3ea'],3:['#c46a1b','#fbeedf'],4:['#7a4fb0','#f0e9f8'],5:['#2a66a8','#e3eef9'],6:['#a23b5c','#f8e5ec']};
+const courtCol=c=>COURT_COL[c]||['#5b6b61','#eef1ee'];
+function slotsOf(w){const g={};S.rules.filter(r=>r.weekday===w).forEach(r=>{const k=r.start+'|'+r.hours+'|'+(r.court||0);(g[k]=g[k]||{start:r.start,hours:r.hours,court:r.court,names:[]}).names.push(r.member)});
+  return Object.values(g).sort((a,b)=>a.start-b.start||(a.court||99)-(b.court||99))}
+function sheetModel2(){
+  const days=PLAY_ORDER.map(w=>({w,book:bookWd(w),off:w===0||w===6,slots:slotsOf(w)}));
+  const we=days.filter(d=>d.off&&d.slots.length);
+  const times=[...new Set(we.flatMap(d=>d.slots.map(x=>x.start+'|'+x.hours)))].map(k=>k.split('|').map(Number)).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  we.forEach(d=>{d.courts=[...new Set(d.slots.map(x=>x.court||0))].sort((a,b)=>(a||99)-(b||99))});
+  return {weekdays:days.filter(d=>!d.off),weekend:we,times};
+}
 function sheetText(){
-  const {cols,keys}=sheetModel(),d=parse(today()),out=[`🎾 헤이리 테니스 클럽 배정표 (${d.getFullYear()}. ${d.getMonth()+1}. ~)`,'※ 같은 칸의 이름이 둘이면 07:00에 함께 시도하고, 성공한 분이 예약해요.'];
-  cols.forEach(c=>{
-    const lines=[];keys.forEach(([st,h],i)=>c.cells[i].forEach(g=>lines.push(`  • ${hh(st,h)}시${g.court?' 코트'+g.court:''} ${g.names.join(' / ')}`)));
-    if(lines.length)out.push('',`■ ${WD[c.b]}요일 07:00 예약 → ${WD[c.play]}요일 운동`,...lines);
-  });
+  const d=parse(today()),out=[`🎾 헤이리 테니스 클럽 예약 배정표 (${d.getFullYear()}. ${d.getMonth()+1}. ~)`,'※ 같은 칸에 이름이 둘이면 07:00에 함께 시도하고, 성공한 분이 예약해요.'];
+  PLAY_ORDER.forEach(w=>{const sl=slotsOf(w);if(!sl.length)return;
+    out.push('',`■ ${WD[w]}요일 운동 (예약: ${WD[bookWd(w)]}요일 07:00)`,...sl.map(x=>`  • ${hh(x.start,x.hours)}시${x.court?' 코트'+x.court:''}  ${x.names.join(' · ')}`))});
   return out.join('\n');
 }
 function sheetHtml(){
-  const {cols,keys}=sheetModel();
-  if(!keys.length)return '<div class="empty-note">아직 요일별 배정이 없어요</div>';
-  const cellHtml=(g,c)=>g.map(x=>`<div class="sc">${x.court&&x.court!==c.court?`<span class="muted small">코트${x.court}</span> `:''}${x.names.map(esc).join('<br>')}</div>`).join('');
-  return `<div class="scroll"><table class="tbl sheet"><caption class="sr-only">예약 요일별 배정표</caption><thead>
-    <tr><th scope="col"></th>${cols.map(c=>`<th scope="col" class="ctr">${c.court?`<span class="badge c-res">코트${c.court}</span>`:''}</th>`).join('')}</tr>
-    <tr><th scope="row">예약 잡는 날</th>${cols.map(c=>`<th scope="col" class="ctr">${WD[c.b]}요일</th>`).join('')}</tr>
-    <tr><th scope="row">운동 하는 날</th>${cols.map(c=>`<th scope="col" class="ctr">${WD[c.play]}요일</th>`).join('')}</tr></thead>
-    <tbody>${keys.map(([st,h],i)=>`<tr><th scope="row">${hh(st,h)}시</th>${cols.map(c=>`<td class="ctr">${cellHtml(c.cells[i],c)||'<span class="muted">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const M=sheetModel2();
+  if(!M.weekend.length&&!M.weekdays.some(d=>d.slots.length))return '<div class="empty-note">아직 요일별 배정이 없어요</div>';
+  const chip=c=>c?`<span class="cchip" style="background:${courtCol(c)[0]}">코트${c}</span>`:'<span class="cchip" style="background:#8a968e">코트 미정</span>';
+  const names=n=>n.map(esc).join('<br>')+(n.length>1?'<div class="pairtag">함께 시도</div>':'');
+  const we=M.weekend.length?`<div class="sh-sec">☀️ 주말 오전</div><div class="wegrid">${M.weekend.map(d=>{const ts=M.times.filter(([st,h])=>d.slots.some(q=>q.start===st&&q.hours===h));
+    return `<div class="wecard"><div class="dn">${WD[d.w]}요일 운동 <span class="bk">예약 ${WD[d.book]}요일 07:00</span></div><table class="sheet2"><thead><tr><th></th>${d.courts.map(c=>`<th>${chip(c)}</th>`).join('')}</tr></thead><tbody>
+    ${ts.map(([st,h])=>`<tr><th class="tm">${hh(st,h)}시</th>${d.courts.map(c=>{const x=d.slots.find(q=>q.start===st&&q.hours===h&&(q.court||0)===c);
+      return `<td style="${x?`background:${courtCol(c)[1]}`:''}">${x?names(x.names):'<span class="muted">-</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}).join('')}</div>`:'';
+  const wd=`<div class="sh-sec">🌙 평일 저녁</div><div class="wdgrid">${M.weekdays.map(d=>`<div class="wdcard${d.slots.length?'':' empty'}"><div class="dn">${WD[d.w]}</div><div class="bk">예약 ${WD[d.book]} 07:00</div>
+    ${d.slots.length?d.slots.map(x=>`<div class="wslot" style="background:${courtCol(x.court)[1]}">${chip(x.court)}<div class="tm">${hh(x.start,x.hours)}시</div>${names(x.names)}</div>`).join(''):'<div class="muted small" style="margin-top:8px">배정 없음</div>'}</div>`).join('')}</div>`;
+  return we+wd;
 }
 function sheetCanvas(){
-  const {cols,keys}=sheetModel(),sc=2,LW=104,CW=96,PAD=16,TH=46,HH=34;
-  const cellLines=(g,c)=>g.flatMap(x=>[...(x.court&&x.court!==c.court?['코트'+x.court]:[]),...x.names]);
-  const rowH=keys.map((_,i)=>Math.max(44,Math.max(...cols.map(c=>cellLines(c.cells[i],c).length))*22+16));
-  const W=PAD*2+LW+CW*7,Hh=PAD*2+TH+HH*3+rowH.reduce((a,b)=>a+b,0)+40;
-  const cv=document.createElement('canvas');cv.width=W*sc;cv.height=Hh*sc;
-  const x=cv.getContext('2d');x.scale(sc,sc);x.fillStyle='#fff';x.fillRect(0,0,W,Hh);
-  const F='"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif';
-  const d=parse(today());
-  x.fillStyle='#1d2a22';x.font=`700 20px ${F}`;x.textAlign='center';x.textBaseline='middle';
-  x.fillText(`헤이리 테니스 클럽 배정표 · ${d.getFullYear()}. ${d.getMonth()+1}. ~`,W/2,PAD+TH/2);
-  let y=PAD+TH;const x0=PAD;
-  const box=(cx,cy,w,h,fill)=>{x.fillStyle=fill||'#fff';x.fillRect(cx,cy,w,h);x.strokeStyle='#9aa89f';x.lineWidth=1;x.strokeRect(cx+.5,cy+.5,w,h)};
-  const txt=(t,cx,cy,w,h,o={})=>{x.fillStyle=o.color||'#1d2a22';x.font=`${o.bold?700:400} ${o.size||14}px ${F}`;x.textAlign='center';x.textBaseline='middle';x.fillText(t,cx+w/2,cy+h/2)};
-  const hdr=[['',c=>c.court?'코트'+c.court:'','#e3f1e8'],['예약 잡는 날',c=>WD[c.b]+'요일','#fff6d6'],['운동 하는 날',c=>WD[c.play]+'요일','#e8eefb']];
-  hdr.forEach(([lab,f,fill])=>{box(x0,y,LW,HH,'#f1f3ef');txt(lab,x0,y,LW,HH,{bold:1,size:13});
-    cols.forEach((c,i)=>{box(x0+LW+i*CW,y,CW,HH,fill);txt(f(c),x0+LW+i*CW,y,CW,HH,{bold:1})});y+=HH});
-  keys.forEach(([st,h],r)=>{box(x0,y,LW,rowH[r],'#f1f3ef');txt(hh(st,h)+'시',x0,y,LW,rowH[r],{bold:1,size:13});
-    cols.forEach((c,i)=>{box(x0+LW+i*CW,y,CW,rowH[r]);const ls=cellLines(c.cells[r],c),top=y+(rowH[r]-ls.length*22)/2;
-      ls.forEach((l,k)=>txt(l,x0+LW+i*CW,top+k*22,CW,22,{color:/^코트/.test(l)?'#566559':'#1d2a22',size:/^코트/.test(l)?12:14}))});y+=rowH[r]});
-  x.fillStyle='#566559';x.font=`400 12px ${F}`;x.textAlign='left';x.fillText('※ 같은 칸에 이름이 둘이면 07:00에 함께 시도하고, 성공한 분이 예약해요.',PAD,y+22);
+  const M=sheetModel2(),sc=2,W=900,P=28,F='"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans CJK KR",sans-serif';
+  const GREEN='#24573a',INK='#1d2a22',SUB='#5d6b62',LINE='#dfe5e0';
+  const nameH=n=>n.length*24+(n.length>1?20:0);
+  const TW=96,weCols=M.weekend.reduce((a,d)=>a+d.courts.length,0),CW=weCols?(W-2*P-TW)/weCols:0;
+  const rowH=M.times.map(([st,h])=>Math.max(64,...M.weekend.flatMap(d=>d.slots.filter(q=>q.start===st&&q.hours===h).map(q=>nameH(q.names)+24))));
+  const weH=M.weekend.length?44+56+34+rowH.reduce((a,b)=>a+b,0)+24:0;
+  const GAP=10,cw=(W-2*P-GAP*4)/5;
+  const slotH=x=>30+24+nameH(x.names)+14;
+  const cardH=Math.max(120,...M.weekdays.map(d=>64+d.slots.reduce((a,x)=>a+slotH(x)+8,0)+6));
+  const H=116+24+weH+44+cardH+70;
+  const cv=document.createElement('canvas');cv.width=W*sc;cv.height=H*sc;const x=cv.getContext('2d');x.scale(sc,sc);
+  const rr=(X,Y,w,h,r,fill,stroke)=>{x.beginPath();x.roundRect(X,Y,w,h,r);if(fill){x.fillStyle=fill;x.fill()}if(stroke){x.strokeStyle=stroke;x.lineWidth=1;x.stroke()}};
+  const T=(t,X,Y,o={})=>{x.fillStyle=o.c||INK;x.font=`${o.w||400} ${o.s||15}px ${F}`;x.textAlign=o.a||'center';x.textBaseline='middle';x.fillText(t,X,Y)};
+  const chip=(c,cx,cy)=>{const lab=c?'코트'+c:'코트 미정',w=x.measureText?0:0;x.font=`700 13px ${F}`;const tw=x.measureText(lab).width+18;rr(cx-tw/2,cy-11,tw,22,11,c?courtCol(c)[0]:'#8a968e');T(lab,cx,cy+1,{c:'#fff',w:700,s:13})};
+  const names=(n,cx,top)=>{n.forEach((nm,i)=>T(nm,cx,top+12+i*24,{w:700,s:16}));if(n.length>1){const y=top+n.length*24+9;x.font=`600 11px ${F}`;const tw=x.measureText('함께 시도').width+14;rr(cx-tw/2,y-9,tw,18,9,'#fff3c4');T('함께 시도',cx,y,{c:'#8a6300',w:600,s:11})}};
+  x.fillStyle='#f6f8f5';x.fillRect(0,0,W,H);
+  // 머리
+  rr(0,0,W,116,0,GREEN);const d=parse(today());
+  T('🎾 헤이리 테니스 클럽',P,38,{a:'left',c:'#cfe6d6',w:600,s:15});
+  T('코트 예약 배정표',P,74,{a:'left',c:'#fff',w:800,s:30});
+  T(`${d.getFullYear()}. ${d.getMonth()+1}. ~ · 하지석 코트`,W-P,74,{a:'right',c:'#cfe6d6',w:500,s:15});
+  let y=116+24;
+  if(M.weekend.length){
+    T('☀️  주말 오전',P,y+16,{a:'left',w:800,s:19});y+=44;
+    rr(P,y,W-2*P,weH-44-24,14,'#fff',LINE);
+    let cx=P+TW;
+    M.weekend.forEach(dd=>{const w=CW*dd.courts.length;
+      T(`${WD[dd.w]}요일 운동`,cx+w/2,y+22,{w:800,s:18});T(`예약 ${WD[dd.book]}요일 07:00`,cx+w/2,y+44,{c:SUB,s:12});
+      dd.courts.forEach((c,i)=>chip(c,cx+CW*i+CW/2,y+56+17));
+      if(cx>P+TW){x.strokeStyle=LINE;x.lineWidth=2;x.beginPath();x.moveTo(cx,y+10);x.lineTo(cx,y+weH-44-24-10);x.stroke()}
+      cx+=w});
+    let ry=y+56+34;
+    M.times.forEach(([st,h],r)=>{x.strokeStyle=LINE;x.lineWidth=1;x.beginPath();x.moveTo(P+12,ry);x.lineTo(W-P-12,ry);x.stroke();
+      T(`${hh(st,h)}시`,P+TW/2,ry+rowH[r]/2,{w:800,s:16,c:GREEN});
+      let cx2=P+TW;M.weekend.forEach(dd=>dd.courts.forEach(c=>{const s2=dd.slots.find(q=>q.start===st&&q.hours===h&&(q.court||0)===c);
+        if(s2){rr(cx2+6,ry+6,CW-12,rowH[r]-12,10,courtCol(c)[1]);names(s2.names,cx2+CW/2,ry+(rowH[r]-nameH(s2.names))/2)}
+        else T('-',cx2+CW/2,ry+rowH[r]/2,{c:'#b8c2bb'});cx2+=CW}));
+      ry+=rowH[r]});
+    y+=weH-44;
+  }
+  T('🌙  평일 저녁',P,y+16,{a:'left',w:800,s:19});y+=44;
+  M.weekdays.forEach((dd,i)=>{const cx=P+i*(cw+GAP);rr(cx,y,cw,cardH,14,dd.slots.length?'#fff':'#eef1ee',LINE);
+    T(`${WD[dd.w]}요일`,cx+cw/2,y+24,{w:800,s:18});T(`예약 ${WD[dd.book]} 07:00`,cx+cw/2,y+46,{c:SUB,s:12});
+    let sy=y+64;
+    if(!dd.slots.length)T('배정 없음',cx+cw/2,y+cardH/2+14,{c:SUB,s:14});
+    dd.slots.forEach(s2=>{const h=slotH(s2);rr(cx+8,sy,cw-16,h,10,courtCol(s2.court)[1]);chip(s2.court,cx+cw/2,sy+18);
+      T(`${hh(s2.start,s2.hours)}시`,cx+cw/2,sy+42,{w:700,s:14,c:SUB});names(s2.names,cx+cw/2,sy+56);sy+=h+8});
+  });
+  y+=cardH+24;
+  rr(P,y,W-2*P,34,17,'#fff3c4');T('💡 같은 칸에 이름이 둘이면 두 분이 07:00에 함께 시도하고, 먼저 성공한 분이 예약해요.',W/2,y+17,{c:'#6b4e00',w:600,s:13});
   return cv;
 }
 
