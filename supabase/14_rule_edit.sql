@@ -61,3 +61,5 @@ end $$;
 revoke all on function public.admin_update_rule(uuid,int,int,int,int), public.admin_shift_rules(int[],int,int) from public, anon;
 grant execute on function public.admin_update_rule(uuid,int,int,int,int), public.admin_shift_rules(int[],int,int) to authenticated;
 revoke all on function public._rule_check(uuid,int,int,int,int,int) from public, anon, authenticated;
+
+-- 14b: 겹침 안내에 겹치는 회원·시간 이름 표시, admin_add_rule도 같은 검사 사용 (Supabase에 적용됨: rule_check_names)

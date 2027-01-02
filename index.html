@@ -1399,7 +1399,7 @@ document.addEventListener('click',async e=>{
     case 'add-rule':guard(el,async()=>{
       const w=+$('#ru_w').value,m=$('#ru_m').value,c=+$('#ru_c').value||null,st=+$('#ru_s').value,h=+$('#ru_h').value;
       try{await API.rpc('admin_add_rule',{p_weekday:w,p_member_id:S.idOf[m],p_court:c,p_start:st,p_hours:h})}
-      catch(err){const em=err.message||'추가하지 못했어요';toast(/겹쳐/.test(em)?em+' — 기존 배정의 [수정]이나 [시간 한꺼번에 옮기기]를 먼저 써 주세요':em);return}
+      catch(err){const em=err.message||'추가하지 못했어요';toast(em);return}
       await noteTo(S.idOf[m],`📋 매주 ${WD[w]}요일 ${hh(st,h)}시${c?' 코트'+c:''} 예약 담당으로 배정됐어요. 매주 ${WD[bookWd(w)]}요일 07:00에 예약해 주세요.`).catch(()=>{});
       lastEnsure=0;await refresh(true);toast(`${m}님께 매주 배정 알림을 남겼어요`);
     });break;
