@@ -1,0 +1,3 @@
+-- 16: 07시 예약 도우미용 배정 읽기 (Supabase에 적용됨: helper_assignments)
+-- helper_keys(member_id, key_hash): 회원별 도우미 키의 sha256만 저장. 키 원문은 저장소에 올리지 말 것
+-- helper_assignments(p_key) → {name, items:[{date,court,start,hours}]} 키 주인의 오늘~+21일 배정만, 키가 틀리면 null
