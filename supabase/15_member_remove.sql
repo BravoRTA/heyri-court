@@ -1,0 +1,4 @@
+-- 15: 회원 삭제 (Supabase에 적용됨: member_remove 등)
+-- members.left_at 추가. admin_remove_member(p_member_id) → 'deleted'(기록 없음, 완전 삭제) | 'left'(기록 보존, 로그인·배정 제거)
+-- list_members는 탈퇴 회원 제외, request_join/admin_approve_join은 같은 이름 재가입 시 기존 행을 되살림
+-- calc_settlement는 탈퇴 회원 중 그 달 기록 있는 경우만 포함

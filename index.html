@@ -335,7 +335,7 @@ let lastEnsure=0;
 async function loadAll(){
   if(Date.now()-lastEnsure>3600000){lastEnsure=Date.now();try{await API.rpc('ensure_assignments',{p_days:70})}catch(e){}}pushSync();
   const [members,res,blocks,asg,swaps,notes,sett,meId,isAdmin,rules,wxr]=await Promise.all([
-    API.rest('GET','/members?select=id,name,sort,is_admin,officer_role&order=sort,id'),
+    API.rest('GET','/members?select=id,name,sort,is_admin,officer_role,left_at&order=sort,id'),
     API.all('reservations','select=*&order=date,start_hour,id'),
     API.all('blocks','select=*&order=date,id'),
     API.all('assignments','select=*&order=date,id'),
@@ -347,7 +347,7 @@ async function loadAll(){
     API.rest('GET','/weather_cache?select=data,updated_at&id=eq.1').catch(()=>[])
   ]);
   if(!meId)throw Object.assign(new Error('로그인이 필요해요'),{needLogin:true});
-  S.memberObjs=members;S.members=members.map(m=>m.name);S.idOf={};S.byId={};
+  S.memberObjs=members.filter(m=>!m.left_at);S.members=S.memberObjs.map(m=>m.name);S.idOf={};S.byId={};
   members.forEach(m=>{S.idOf[m.name]=m.id;S.byId[m.id]=m.name});
   S.meId=meId;S.me=nameOf(meId);S.admin=!!isAdmin;
   S.reservations=res.map(r=>({id:r.id,date:r.date,court:r.court,start:r.start_hour,hours:r.hours,member:nameOf(r.member_id),memberId:r.member_id,status:r.status,cancelledOn:r.cancelled_on||undefined,recordedId:r.recorded_by||null,helpedId:r.helped_for||null}));
@@ -1509,6 +1509,10 @@ document.addEventListener('click',async e=>{
     case 'approve':guard(el,async()=>{const r=await API.rpc('admin_approve_join',{p_request_id:D.id});toast(r==='ok'?'승인했어요':r==='name_exists'?'이미 있는 이름이에요':'처리할 수 없어요');await refresh(true);openMembers()});break;
     case 'reject':if(confirm('이 가입 신청을 거절할까요?'))guard(el,async()=>{await API.rpc('admin_reject_join',{p_request_id:D.id});await refresh(true);openMembers()});break;
     case 'reset-pin':if(confirm(`${D.name}님의 PIN을 초기화할까요? 다시 가입 코드로 가입해야 해요.`))guard(el,async()=>{await API.rpc('admin_reset_pin',{p_member_id:+D.id});toast('PIN을 초기화했어요');openMembers()});break;
+    case 'del-member':{const nR=S.rules.filter(r=>r.memberId===+D.id).length,nF=S.reservations.filter(r=>r.memberId===+D.id&&r.date>=today()&&r.status==='booked').length;
+      if(confirm(`${D.name}님을 회원에서 삭제할까요?\n\n· 앱 로그인이 막혀요\n· 요일 배정 ${nR}건과 앞으로의 배정이 지워져요${nF?`\n· 앞으로 잡힌 예약 ${nF}건은 그대로 남아요 (필요하면 따로 정리해 주세요)`:''}\n· 지난 예약·정산 기록은 남아요`))
+        guard(el,async()=>{let r;try{r=await API.rpc('admin_remove_member',{p_member_id:+D.id})}catch(err){toast(err.message||'삭제하지 못했어요');return}
+          lastEnsure=0;await refresh(true);openMembers();toast(r==='deleted'?`${D.name}님을 삭제했어요`:`${D.name}님을 삭제했어요 (지난 기록은 남겨 뒀어요)`)});break}
     case 'toggle-admin':guard(el,async()=>{await API.rpc('admin_set_admin',{p_member_id:+D.id,p_flag:D.flag==='1'});await refresh(true);openMembers()});break;
     case 'rotate-code':if(confirm('가입 코드를 새로 만들까요? 이전 코드는 쓸 수 없게 돼요.'))guard(el,async()=>{const c=await API.rpc('rotate_invite_code');const x=$('#inviteCode');if(x)x.textContent=c;toast('새 가입 코드를 만들었어요')});break;
     case 'copy-code':copy($('#inviteCode').textContent,'가입 코드를 복사했어요');break;
@@ -1582,7 +1586,9 @@ async function openMembers(){
     <div class="list">${list.map(m=>{const o=S.memberObjs.find(x=>x.id===m.id)||{};return `<div class="item"><div class="grow"><span class="t">${esc(m.name)}</span> ${o.is_admin?'<span class="badge-admin">예약관리자</span>':''} ${o.officer_role?`<span class="badge-admin" style="background:#cfe8ff;color:#0b3a66">${esc(o.officer_role)}</span>`:''} <span class="muted small">${m.has_pin?'가입 완료':'미가입'}</span></div>
       <select class="officer-sel" data-id="${m.id}" aria-label="${esc(m.name)} 임원 직책"><option value="">임원 아님</option>${['회장','부회장','총무','경기이사'].map(r=>`<option ${o.officer_role===r?'selected':''}>${r}</option>`).join('')}</select>
       <button class="btn sm" data-act="toggle-admin" data-id="${m.id}" data-flag="${o.is_admin?0:1}">${o.is_admin?'관리자 해제':'관리자 지정'}</button>
-      ${m.has_pin?`<button class="btn sm" data-act="reset-pin" data-id="${m.id}" data-name="${esc(m.name)}">PIN 초기화</button>`:''}</div>`}).join('')}</div>
+      ${m.has_pin?`<button class="btn sm" data-act="reset-pin" data-id="${m.id}" data-name="${esc(m.name)}">PIN 초기화</button>`:''}
+      ${m.id!==S.meId?`<button class="btn sm danger" data-act="del-member" data-id="${m.id}" data-name="${esc(m.name)}">삭제</button>`:''}</div>`}).join('')}</div>
+    <p class="muted small">회원을 삭제하면 앱에 로그인할 수 없고, 요일 배정과 앞으로의 배정이 지워져요. 지난 예약·정산 기록은 이름 그대로 남아요. 같은 이름으로 다시 가입하면 기록이 이어져요.</p>
     <div class="btns"><button class="btn grow" data-act="settings">뒤로</button></div>`);
   }catch(e){openDlg(`<h2>회원·가입 관리</h2><div class="msg err">${esc(errMsg(e))}</div><div class="btns"><button class="btn" data-act="close">닫기</button></div>`)}
 }
