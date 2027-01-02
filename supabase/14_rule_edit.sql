@@ -63,3 +63,5 @@ grant execute on function public.admin_update_rule(uuid,int,int,int,int), public
 revoke all on function public._rule_check(uuid,int,int,int,int,int) from public, anon, authenticated;
 
 -- 14b: 겹침 안내에 겹치는 회원·시간 이름 표시, admin_add_rule도 같은 검사 사용 (Supabase에 적용됨: rule_check_names)
+-- 14c: admin_update_rule(p_id,p_member_id,p_court,p_start,p_hours,p_with_partners default true) → json {from, moved[]}
+--      함께 시도 짝(같은 요일·코트·시간)을 같이 옮김 (Supabase에 적용됨: rule_update_with_partners)

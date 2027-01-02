@@ -1418,12 +1418,16 @@ document.addEventListener('click',async e=>{
         <label>예약할 코트</label><select id="er_c">${cOpts}</select>
         <label>시작 시각</label><select id="er_s">${hOpts}</select>
         <label>이용 시간</label><select id="er_h"><option value="2" ${r.hours===2?'selected':''}>2시간</option><option value="1" ${r.hours===1?'selected':''}>1시간</option></select></div>
+        ${(()=>{const pr=S.rules.filter(q=>q.id!==r.id&&q.weekday===r.weekday&&r.court&&q.court===r.court&&q.start===r.start&&q.hours===r.hours);
+          return pr.length?`<label class="chk" style="display:flex;gap:8px;align-items:center;margin:10px 0 0"><input type="checkbox" id="er_p" checked> 함께 시도 짝(${pr.map(q=>esc(q.member)).join(', ')})도 같이 옮기기</label>`:''})()}
         <p class="muted small">같은 코트·시간에 다른 회원이 있으면 함께 시도로 묶여요. 이미 예약이 열린 날은 그대로 두고, 그 다음 날짜부터 바뀌어요.</p>
         <div class="btns"><button class="btn primary grow" data-act="save-rule" data-id="${r.id}">저장하고 알림 보내기</button><button class="btn" data-act="close">닫기</button></div>`);break}
     case 'save-rule':guard(el,async()=>{const r=S.rules.find(q=>q.id===D.id);if(!r)return;
       const m=$('#er_m').value,c=+$('#er_c').value||null,st=+$('#er_s').value,h=+$('#er_h').value;
-      let f;try{f=await API.rpc('admin_update_rule',{p_id:r.id,p_member_id:S.idOf[m],p_court:c,p_start:st,p_hours:h})}
+      const wp=$('#er_p')?$('#er_p').checked:false;
+      let res,f;try{res=await API.rpc('admin_update_rule',{p_id:r.id,p_member_id:S.idOf[m],p_court:c,p_start:st,p_hours:h,p_with_partners:wp});f=res.from}
       catch(err){toast(err.message||'저장하지 못했어요');return}
+      for(const pid of (res.moved||[]))await noteTo(pid,`📋 매주 ${WD[r.weekday]}요일 배정이 ${hh(st,h)}시${c?' 코트'+c:''}로 바뀌었어요 (${fmtDate(f)}부터).`).catch(()=>{});
       const msg=`📋 매주 ${WD[r.weekday]}요일 배정이 ${hh(st,h)}시${c?' 코트'+c:''}로 바뀌었어요 (${fmtDate(f)}부터). 매주 ${WD[bookWd(r.weekday)]}요일 07:00에 예약해 주세요.`;
       await noteTo(S.idOf[m],msg).catch(()=>{});
       if(m!==r.member)await noteTo(r.memberId,`📋 매주 ${WD[r.weekday]}요일 ${hh(r.start,r.hours)}시 예약 담당이 ${m}님으로 바뀌었어요.`).catch(()=>{});
