@@ -676,7 +676,8 @@ function viewAssign(){
     const rs=S.rules.filter(r=>r.weekday===w).sort((a,b)=>a.start-b.start);
     return `<div class="card"><p style="margin:0 0 6px"><b>매주 ${WD[w]}요일</b> 운동 <span class="muted small">→ 예약은 <b>${WD[bookWd(w)]}요일 07:00</b></span></p>
     <div class="list">${rs.length?rs.map(r=>`<div class="item"><div class="grow"><span class="t">${esc(r.member)}</span> <span class="muted">${aLabel(r)}</span>${rs.filter(q=>q!==r&&q.court&&q.court===r.court&&q.start===r.start&&q.hours===r.hours).length?' <span class="badge c-joint">함께 시도</span>':''}</div>
-      ${S.admin?`<button class="btn sm danger" data-act="del-rule" data-id="${r.id}">삭제</button>`:''}</div>`).join(''):'<div class="empty-note">배정 없음</div>'}</div></div>`}).join('');
+      ${S.admin?`<button class="btn sm" data-act="edit-rule" data-id="${r.id}">수정</button> <button class="btn sm danger" data-act="del-rule" data-id="${r.id}">삭제</button>`:''}</div>`).join(''):'<div class="empty-note">배정 없음</div>'}</div>
+    ${S.admin&&rs.length?`<div class="btns" style="margin-top:8px"><button class="btn sm" data-act="shift-rules" data-w="${w}">🕘 ${WD[w]}요일 시간 한꺼번에 옮기기</button></div>`:''}</div>`}).join('');
   const ruleForm=S.admin?`<div class="card"><h2>요일 배정 추가</h2><div class="form">
     <label>운동하는 요일</label><select id="ru_w">${WDORDER.map(w=>`<option value="${w}">${WD[w]}요일</option>`).join('')}</select>
     <label>예약 담당 회원</label><select id="ru_m">${memOpts}</select>
@@ -1398,7 +1399,7 @@ document.addEventListener('click',async e=>{
     case 'add-rule':guard(el,async()=>{
       const w=+$('#ru_w').value,m=$('#ru_m').value,c=+$('#ru_c').value||null,st=+$('#ru_s').value,h=+$('#ru_h').value;
       try{await API.rpc('admin_add_rule',{p_weekday:w,p_member_id:S.idOf[m],p_court:c,p_start:st,p_hours:h})}
-      catch(err){toast(err.message||'추가하지 못했어요');return}
+      catch(err){const em=err.message||'추가하지 못했어요';toast(/겹쳐/.test(em)?em+' — 기존 배정의 [수정]이나 [시간 한꺼번에 옮기기]를 먼저 써 주세요':em);return}
       await noteTo(S.idOf[m],`📋 매주 ${WD[w]}요일 ${hh(st,h)}시${c?' 코트'+c:''} 예약 담당으로 배정됐어요. 매주 ${WD[bookWd(w)]}요일 07:00에 예약해 주세요.`).catch(()=>{});
       lastEnsure=0;await refresh(true);toast(`${m}님께 매주 배정 알림을 남겼어요`);
     });break;
@@ -1408,6 +1409,39 @@ document.addEventListener('click',async e=>{
       const f=new File([blob],'헤이리_배정표.png',{type:'image/png'});
       if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'헤이리 테니스 배정표'});return}catch(e){if(e&&e.name==='AbortError')return}}
       const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='헤이리_배정표.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('이미지를 저장했어요');
+    });break;
+    case 'edit-rule':{const r=S.rules.find(q=>q.id===D.id);if(!r)break;
+      const cOpts=`<option value="">코트 지정 안 함</option>`+Array.from({length:S.settings.courts},(_,i)=>i+1).filter(c=>c!==S.settings.seniorCourt).map(c=>`<option value="${c}" ${c===r.court?'selected':''}>코트${c}</option>`).join('');
+      const hOpts=Array.from({length:16},(_,i)=>i+6).map(h=>`<option value="${h}" ${h===r.start?'selected':''}>${pad(h)}시</option>`).join('');
+      openDlg(`<h2>매주 ${WD[r.weekday]}요일 배정 수정</h2><div class="form">
+        <label>예약 담당 회원</label><select id="er_m">${S.members.map(m=>`<option ${m===r.member?'selected':''}>${esc(m)}</option>`).join('')}</select>
+        <label>예약할 코트</label><select id="er_c">${cOpts}</select>
+        <label>시작 시각</label><select id="er_s">${hOpts}</select>
+        <label>이용 시간</label><select id="er_h"><option value="2" ${r.hours===2?'selected':''}>2시간</option><option value="1" ${r.hours===1?'selected':''}>1시간</option></select></div>
+        <p class="muted small">같은 코트·시간에 다른 회원이 있으면 함께 시도로 묶여요. 이미 예약이 열린 날은 그대로 두고, 그 다음 날짜부터 바뀌어요.</p>
+        <div class="btns"><button class="btn primary grow" data-act="save-rule" data-id="${r.id}">저장하고 알림 보내기</button><button class="btn" data-act="close">닫기</button></div>`);break}
+    case 'save-rule':guard(el,async()=>{const r=S.rules.find(q=>q.id===D.id);if(!r)return;
+      const m=$('#er_m').value,c=+$('#er_c').value||null,st=+$('#er_s').value,h=+$('#er_h').value;
+      let f;try{f=await API.rpc('admin_update_rule',{p_id:r.id,p_member_id:S.idOf[m],p_court:c,p_start:st,p_hours:h})}
+      catch(err){toast(err.message||'저장하지 못했어요');return}
+      const msg=`📋 매주 ${WD[r.weekday]}요일 배정이 ${hh(st,h)}시${c?' 코트'+c:''}로 바뀌었어요 (${fmtDate(f)}부터). 매주 ${WD[bookWd(r.weekday)]}요일 07:00에 예약해 주세요.`;
+      await noteTo(S.idOf[m],msg).catch(()=>{});
+      if(m!==r.member)await noteTo(r.memberId,`📋 매주 ${WD[r.weekday]}요일 ${hh(r.start,r.hours)}시 예약 담당이 ${m}님으로 바뀌었어요.`).catch(()=>{});
+      closeDlg();lastEnsure=0;await refresh(true);toast('배정을 바꿨어요');
+    });break;
+    case 'shift-rules':{const w=+D.w,rs=S.rules.filter(r=>r.weekday===w);
+      const courts=[...new Set(rs.map(r=>r.court).filter(Boolean))].sort((a,b)=>a-b);
+      openDlg(`<h2>매주 ${WD[w]}요일 시간 옮기기</h2><p class="muted small">예: 동절기에 07~11시 → 08~12시. 함께 시도 짝은 그대로 유지돼요.</p><div class="form">
+        <label>옮길 배정</label><select id="sh_c"><option value="">${WD[w]}요일 전부 (${rs.length}건)</option>${courts.map(c=>`<option value="${c}">코트${c}만 (${rs.filter(r=>r.court===c).length}건)</option>`).join('')}</select>
+        <label>얼마나</label><select id="sh_d"><option value="1">1시간 늦게</option><option value="2">2시간 늦게</option><option value="-1">1시간 일찍</option><option value="-2">2시간 일찍</option></select></div>
+        <p class="muted small">이미 예약이 열린 날은 그대로 두고, 그 다음 날짜부터 바뀌어요. 해당 회원들에게 알림이 가요.</p>
+        <div class="btns"><button class="btn primary grow" data-act="shift-go" data-w="${w}">옮기기</button><button class="btn" data-act="close">닫기</button></div>`);break}
+    case 'shift-go':guard(el,async()=>{const w=+D.w,c=+$('#sh_c').value||null,dl=+$('#sh_d').value;
+      const rs=S.rules.filter(r=>r.weekday===w&&(!c||r.court===c));
+      let res;try{res=await API.rpc('admin_shift_rules',{p_weekdays:[w],p_court:c,p_delta:dl})}
+      catch(err){toast(err.message||'옮기지 못했어요');return}
+      for(const r of rs){const ns=r.start+dl;await noteTo(r.memberId,`📋 매주 ${WD[w]}요일 배정 시간이 ${hh(r.start,r.hours)}시 → ${hh(ns,r.hours)}시${r.court?' 코트'+r.court:''}로 바뀌었어요 (${fmtDate(res.from)}부터).`).catch(()=>{})}
+      closeDlg();lastEnsure=0;await refresh(true);toast(`${rs.length}건을 옮겼어요`);
     });break;
     case 'del-rule':{const r=S.rules.find(q=>q.id===D.id);if(!r)break;
       if(confirm(`${r.member}님의 매주 ${WD[r.weekday]}요일 배정을 지울까요? 앞으로의 날짜 배정도 함께 지워져요.`))guard(el,async()=>{
