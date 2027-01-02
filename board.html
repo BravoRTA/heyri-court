@@ -80,7 +80,7 @@ textarea{font:13px ui-monospace,Menlo,monospace;height:180px}
   <div class="card" id="pasteBox" hidden></div>
   <div class="card" id="clubBox"></div>
   <div class="card"><h2>단톡방에 올리기</h2>
-    <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 3일치 현황을 단톡방 양식으로 만들어요.</p>
+    <p class="muted small" style="margin:0 0 6px">보고 있는 날부터 3일치 예약된 시간을 단톡방 양식으로 만들어요. 클럽 이름은 넣지 않아요.</p>
     <button class="btn p" data-a="copy">📋 카톡용 글 복사</button>
     <div id="copyOut"></div></div>
 </main>
@@ -322,8 +322,7 @@ async function pasteSave(btn){
 document.addEventListener('input',e=>{if(e.target.id==='ptext'){clearTimeout(pastePreview.t);pastePreview.t=setTimeout(pastePreview,250)}});
 function copyText(){
   const D=S.data,C=D.courts||6,sr=D.senior,fmt=(a,b)=>a===6&&b===22?'전시간':`${pad(a)}-${pad(b)}`;
-  const posted=['헤이리',...new Set((D.items||[]).filter(x=>x.club_id).map(x=>x.club))];
-  const out=[`[하지석 코트 예약현황]  올린 클럽: ${posted.join(', ')}`];
+  const out=['[하지석 코트 예약현황]'];
   for(let i=0;i<3;i++){
     const d=addDays(S.sel,i),items=dayItems(d);
     const memo=[...new Set(items.filter(x=>x.note).map(x=>x.note))].join(' ');
@@ -331,9 +330,9 @@ function copyText(){
     for(let c=1;c<=C;c++){
       if(c===sr)continue;
       const segs=items.filter(x=>x.court===c).sort((a,b)=>a.start-b.start);
-      // 같은 클럽이 이어지면 합치기
-      const merged=[];for(const x of segs){const nm=shown(x);const l=merged[merged.length-1];if(l&&l.club===nm&&l.type===x.type&&l.end===x.start)l.end=x.start+x.hours;else merged.push({club:nm,type:x.type,s:x.start,end:x.start+x.hours})}
-      out.push(`${c}번 : ${merged.map(x=>`${fmt(x.s,x.end)} ${x.club}${x.type==='joint'?'(공동)':''}`).join(' / ')}`);
+      // 클럽과 상관없이 이어지는 시간은 합치기 (공동사용은 따로 표시)
+      const merged=[];for(const x of segs){const j=x.type==='joint';const l=merged[merged.length-1];if(l&&l.j===j&&l.end===x.start)l.end=x.start+x.hours;else merged.push({j,s:x.start,end:x.start+x.hours})}
+      out.push(`${c}번 : ${merged.map(x=>fmt(x.s,x.end)+(x.j?'(공동)':'')).join(', ')}`);
     }
   }
   return out.join('\n');
